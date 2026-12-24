@@ -1,0 +1,14 @@
+{
+  "extensionName": {
+    "message": "Focus Log",
+    "description": "Name of the extension. Placeholder until the final name is chosen."
+  },
+  "extensionDescription": {
+    "message": "A focus timer that helps you see what interrupts your focus.",
+    "description": "Short description shown by Chrome and in the popup."
+  },
+  "popupNotReady": {
+    "message": "The timer is not available yet.",
+    "description": "Popup text shown until the timer is added."
+  }
+}
