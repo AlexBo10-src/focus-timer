@@ -1,13 +1,15 @@
 import js from "@eslint/js";
+import reactHooks from "eslint-plugin-react-hooks";
 import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 const noNetwork = "Network requests are not allowed (SPEC 5.6).";
 
 export default defineConfig(
-  globalIgnores(["dist/"]),
+  globalIgnores(["dist/", "dist-fast/"]),
   js.configs.recommended,
   tseslint.configs.strict,
+  reactHooks.configs.flat.recommended,
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: {

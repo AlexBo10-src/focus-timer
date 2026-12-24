@@ -31,6 +31,8 @@ jobs:
         run: npm run build
       - name: Permission check
         run: npm run check:manifest
+      - name: Fast test build check
+        run: npm run check:build
       # GitHub zips the folder contents, so manifest.json is at the ZIP root.
       - name: Upload extension ZIP
         uses: actions/upload-artifact@v7
