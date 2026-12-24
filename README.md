@@ -2,7 +2,7 @@
 
 A Chrome extension: a focus timer that helps you see what interrupts your focus.
 
-It is in early development. The popup opens, but the timer does not exist yet. See [SPEC.md](SPEC.md) for the full scope and milestones.
+It is in early development. The timer and the interruption log work with fixed durations. Do not publish this version: it stores sessions before asking for consent, which arrives in milestone M3. See [SPEC.md](SPEC.md) for the full scope and milestones.
 
 ## Set up
 
@@ -21,6 +21,16 @@ npm run build
 
 To use the build from CI, open the CI run on GitHub, download `focus-timer-extension` under **Artifacts**, unzip it, and select the unzipped folder.
 
+## Test with short durations
+
+`npm run build:fast` creates a separate build in `dist-fast` with 2-minute focus sessions and 1-minute breaks. Load that folder the same way. Its name ends in "(FAST TEST)", and Chrome keeps its data separate from the normal build.
+
+To see the saved data, right-click the popup, choose **Inspect**, and run this in the console:
+
+```js
+(await chrome.storage.local.get()).data
+```
+
 ## Commands
 
 | Command | What it does |
@@ -30,9 +40,11 @@ To use the build from CI, open the CI run on GitHub, download `focus-timer-exten
 | `npm run typecheck` | Checks types |
 | `npm test` | Runs the unit tests |
 | `npm run build` | Creates the production build in `dist` |
+| `npm run build:fast` | Creates the build for manual tests in `dist-fast` |
 | `npm run check:manifest` | Compares the permissions in `dist` with the approved list |
+| `npm run check:build` | Fails if `dist` contains the short test durations |
 
-CI runs all of these except `dev` on every pull request.
+CI runs all of these except `dev` and `build:fast` on every pull request.
 
 ## Permissions
 
