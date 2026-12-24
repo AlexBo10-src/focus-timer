@@ -1,7 +1,7 @@
 # SPEC: Focus timer with interruption log (Chrome extension)
 
 - **Status:** Approved for planning
-- **Version:** 0.1 (2026-12-23)
+- **Version:** 0.2 (2026-12-24)
 - **Working name:** Focus Log (placeholder; see Open items)
 
 ## 1. Purpose
@@ -46,7 +46,7 @@ Do not add code, permissions, or settings for these now.
 ### 4.1 First run
 
 - Until the user accepts, the popup shows only the disclosure screen. No timer runs and no session data is stored.
-- The screen states what is stored (settings, session times, outcomes, interruptions), why, that it stays in this browser, and that it is deleted after 90 days or on request. It links to the privacy policy.
+- The screen states what is stored (settings, session times, outcomes, interruptions), why, that it stays in this browser, and when it is deleted: on request, or automatically once it is more than 90 days old, the next time the extension starts or saves a session. It links to the privacy policy.
 - Consent requires an explicit click on a clearly labeled button. Store the acceptance time and the disclosure version.
 - If data practices change, increase the version and ask again.
 
@@ -54,14 +54,16 @@ Do not add code, permissions, or settings for these now.
 
 | State | Meaning | Available actions |
 |---|---|---|
-| `idle` | Nothing running; next phase suggested | Start next phase |
+| `idle` | Nothing running; next phase suggested | Start the suggested phase; if it is a break, also skip it |
 | `focus` | Focus running | Log interruption, abandon |
 | `shortBreak`, `longBreak` | Break running | Skip |
 | `needsReview` | Focus ended while the browser or computer was unavailable | "Yes, it counts" / "No" |
 
 - Phases never start automatically. When one ends, the popup suggests the next.
 - After a completed focus session, suggest a short break, or a long break after every 4 completed sessions.
-- Abandoned sessions do not advance the cycle. The cycle resets after a long break and on a new local day.
+- When a break is suggested, show both "Start break" and "Skip break". Skipping it suggests focus.
+- Abandoned sessions do not advance the cycle. The cycle resets after a long break, when a long break is skipped (before or after it starts), and on a new local day.
+- A session that crosses midnight counts toward the cycle of the local date on which it started, not the new day's cycle.
 - There is no pause.
 - Changed durations apply from the next phase.
 
@@ -76,7 +78,7 @@ Do not add code, permissions, or settings for these now.
 
 A phase ends late when it is processed more than 2 minutes after its scheduled end, for example because the laptop slept or Chrome was closed.
 
-- **Focus:** enter `needsReview`, show `?` on the badge, and play no sound. "Yes" saves it as completed, with the scheduled end as its end time. "No" saves it as abandoned.
+- **Focus:** enter `needsReview`, show `?` on the badge, and play no sound. "Yes" saves it as completed, with the scheduled end as its end time. "No" saves it as abandoned, also with the scheduled end as its end time.
 - **Break:** return to `idle` silently.
 - The user must answer before starting another phase.
 
@@ -119,16 +121,18 @@ Manifest V3, React, TypeScript (strict), Vite, Vitest, ESLint. Ask before adding
 
 `minimum_chrome_version`: 116, because `runtime.getContexts()` is used to manage the offscreen document.
 
+`default_locale`: `en`.
+
 ### 5.2 Permissions
 
 | Permission | Type | Reason | Install warning |
 |---|---|---|---|
-| `storage` | Required | Settings, timer state, history | None |
-| `alarms` | Required | End phases, update badge | None |
+| `storage` | Required, added in M2 | Settings, timer state, history | None |
+| `alarms` | Required, added in M2 | End phases, update badge | None |
 | `offscreen` | Required, added in M5 | Play the bundled sound | None |
 | `notifications` | Optional, added in M5 | System notification | Shown when the user enables it |
 
-No host permissions, no content scripts, no `tabs`. Declare a permission only in the milestone that uses it.
+No host permissions, no content scripts, no `tabs`. Declare a permission only in the milestone that uses it. M1 declares none.
 
 ### 5.3 Components
 
@@ -168,17 +172,18 @@ interface SessionRecord {
 
 type RunningPhase = "focus" | "shortBreak" | "longBreak";
 
+interface ActivePhase {
+  sessionId: string;
+  startedAt: number;
+  endsAt: number;
+  plannedMinutes: number;
+  interruptions: Interruption[];
+}
+
 type TimerState =
   | { status: "idle"; next: RunningPhase }
-  | {
-      status: "running" | "needsReview";
-      sessionId: string;
-      phase: RunningPhase;
-      startedAt: number;
-      endsAt: number;
-      plannedMinutes: number;
-      interruptions: Interruption[];
-    };
+  | ({ status: "running"; phase: RunningPhase } & ActivePhase)
+  | ({ status: "needsReview"; phase: "focus" } & ActivePhase); // breaks never need review
 
 interface StoredData {
   schemaVersion: 1;
@@ -191,7 +196,7 @@ interface StoredData {
 ```
 
 - Breaks are not stored in history.
-- Delete sessions that started more than 90 days ago, on service worker start and whenever a session is saved.
+- Delete sessions that started more than 90 days ago, on service worker start and whenever a session is saved. Deletion is therefore not exact to the day; the disclosure and privacy policy must say so.
 
 ### 5.6 Security and code rules
 
@@ -207,7 +212,11 @@ interface StoredData {
 
 ## 6. Quality
 
-**CI on every PR:** lint, type check, unit tests, production build, permission check, and an uploadable ZIP as an artifact. The permission check fails if the built manifest differs from the approved list for that milestone.
+**CI on every PR:** lint, type check, unit tests, production build, permission check, and an uploadable ZIP as an artifact. The permission check fails if the built manifest differs from the approved list for that milestone. It covers `permissions`, `optional_permissions`, `host_permissions`, `optional_host_permissions`, and `content_scripts`.
+
+- The CI check is required on `main`, so a failed check prevents merging.
+- The approved list is in the repository. A PR that changes it must say so, and Luis reviews the change.
+- Before M4, "uploadable" means a valid structure with `manifest.json` at the ZIP root. The icons the store requires are added in M4.
 
 **Required unit tests**
 
@@ -235,7 +244,7 @@ Reviewed on 2026-12-23. Check the official pages again before each submission.
 - Storing data only on the device still counts as handling user data. A privacy policy is required.
 - Disclosure and consent must appear inside the extension. The store description is not enough.
 - The privacy policy, dashboard answers, and actual behavior must match.
-- Publish the policy with GitHub Pages from this repository. Include what is stored, why, retention, deletion, that nothing is shared, and a statement of compliance with the Limited Use requirements.
+- Publish the policy with GitHub Pages from this repository, which will be public. Include what is stored, why, retention, deletion, that nothing is shared, and a statement of compliance with the Limited Use requirements.
 
 ### 7.2 Listing
 
@@ -276,15 +285,15 @@ Repository, build, minimal popup, service worker, CI, ZIP artifact, README.
 
 ### M2. Reliable timer and interruptions
 
-Phases, `reconcile`, alarms, badge, interruptions, late endings, session storage. Uses default durations.
+Phases, `reconcile`, alarms, badge, interruptions, late endings, session storage. Uses default durations. For local testing only, because consent arrives in M3; clear its data before testing M3.
 
 **Done when:** section 6 tests for these features pass, including stopping the service worker and sleeping the laptop.
 
-### M3. Privacy
+### M3. Privacy and summary
 
-First-run consent, delete all data, 90-day deletion, published privacy policy.
+First-run consent, delete all data, 90-day deletion, summary, published privacy policy.
 
-**Done when:** no session data exists before consent, deletion leaves nothing behind, and the policy matches the behavior.
+**Done when:** no session data exists before consent, deletion leaves nothing behind, the summary shows correct totals, and the policy matches the behavior.
 
 ### M4. Private store submission
 
@@ -294,7 +303,7 @@ Icon, screenshots, listing text, privacy answers, submission with **Private** vi
 
 ### M5. Complete MVP
 
-Summary, settings, sound, optional notification, accessibility pass. Released as an update to the private item.
+Settings, sound, optional notification, accessibility pass. Released as an update to the private item.
 
 **Done when:** all of section 3 works and the update installs over the M4 version without losing data.
 
