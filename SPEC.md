@@ -1,0 +1,336 @@
+# SPEC: Focus timer with interruption log (Chrome extension)
+
+- **Status:** Approved for planning
+- **Version:** 0.1 (2026-12-23)
+- **Working name:** Focus Log (placeholder; see Open items)
+
+## 1. Purpose
+
+**Single purpose:** A focus timer that helps you see what interrupts your focus.
+
+The user runs timed focus sessions and breaks. During a focus session, one click records an interruption as "Me" or "Someone else", and the timer keeps running. A summary shows today and the last 7 days.
+
+**Project goal:** learn the full path from an empty repository to a public Chrome Web Store listing, including review and updates. When scope and learning the release process conflict, cut scope.
+
+## 2. Principles
+
+1. **No install warnings.** Required permissions must not trigger any.
+2. **Local only.** No backend, accounts, analytics, or network requests.
+3. **Honest data.** If the extension cannot know whether a session happened, it asks.
+4. **Small scope.** Anything not listed under MVP is out.
+
+## 3. MVP
+
+### Included
+
+- Focus, short break, and long break, with configurable durations
+- Start, skip break, abandon focus, log interruption
+- Minutes remaining on the toolbar badge
+- Sound when a phase ends; optional system notification
+- Summary for today and the last 7 days
+- First-run data disclosure with consent
+- Delete all data
+
+### Excluded
+
+Site blocking, tasks, free-text notes or labels, pause, accounts, sync, analytics, export, ambient sounds, and any connection to the time tracker.
+
+### Possible later
+
+Undo last interruption, Spanish UI, data export, keyboard shortcuts.
+
+Do not add code, permissions, or settings for these now.
+
+## 4. Behavior
+
+### 4.1 First run
+
+- Until the user accepts, the popup shows only the disclosure screen. No timer runs and no session data is stored.
+- The screen states what is stored (settings, session times, outcomes, interruptions), why, that it stays in this browser, and that it is deleted after 90 days or on request. It links to the privacy policy.
+- Consent requires an explicit click on a clearly labeled button. Store the acceptance time and the disclosure version.
+- If data practices change, increase the version and ask again.
+
+### 4.2 Phases
+
+| State | Meaning | Available actions |
+|---|---|---|
+| `idle` | Nothing running; next phase suggested | Start next phase |
+| `focus` | Focus running | Log interruption, abandon |
+| `shortBreak`, `longBreak` | Break running | Skip |
+| `needsReview` | Focus ended while the browser or computer was unavailable | "Yes, it counts" / "No" |
+
+- Phases never start automatically. When one ends, the popup suggests the next.
+- After a completed focus session, suggest a short break, or a long break after every 4 completed sessions.
+- Abandoned sessions do not advance the cycle. The cycle resets after a long break and on a new local day.
+- There is no pause.
+- Changed durations apply from the next phase.
+
+### 4.3 Interruptions
+
+- Two buttons during focus: **Me** (`self`) and **Someone else** (`external`).
+- One click records the type and time. The timer continues and the popup confirms the new count.
+- A session may have any number of interruptions.
+- Interruptions are kept for both completed and abandoned sessions.
+
+### 4.4 Late endings
+
+A phase ends late when it is processed more than 2 minutes after its scheduled end, for example because the laptop slept or Chrome was closed.
+
+- **Focus:** enter `needsReview`, show `?` on the badge, and play no sound. "Yes" saves it as completed, with the scheduled end as its end time. "No" saves it as abandoned.
+- **Break:** return to `idle` silently.
+- The user must answer before starting another phase.
+
+**Known limitation:** if the computer sleeps and wakes before the scheduled end, the timer continues by clock time. Detecting this needs the `idle` permission, which is outside the MVP.
+
+### 4.5 Alerts
+
+- **Badge:** minutes remaining, rounded up. Focus and breaks use different colors, but color is not the only cue in the popup.
+- **Sound:** on by default, can be turned off. The audio file is bundled and its license is recorded in the repository.
+- **Notification:** off by default. Turning it on requests the optional permission from that click. If denied, the setting stays off and everything else works.
+
+### 4.6 Summary
+
+For today and the last 7 days (including today), show:
+
+- Completed focus sessions
+- Abandoned focus sessions
+- Interruptions: total, Me, Someone else
+
+A session belongs to the local date on which it started. With no data, show a short empty state.
+
+### 4.7 Settings
+
+| Setting | Default | Range |
+|---|---|---|
+| Focus | 25 min | 1-90 |
+| Short break | 5 min | 1-30 |
+| Long break | 15 min | 1-60 |
+| Sessions before long break | 4 | 2-8 |
+| Sound | On | On / Off |
+| System notification | Off | On / Off |
+
+**Delete all data** asks for confirmation, stops any timer, clears storage and alarms, removes the optional permission, and returns to the first-run screen.
+
+## 5. Technical design
+
+### 5.1 Stack
+
+Manifest V3, React, TypeScript (strict), Vite, Vitest, ESLint. Ask before adding any other runtime dependency.
+
+`minimum_chrome_version`: 116, because `runtime.getContexts()` is used to manage the offscreen document.
+
+### 5.2 Permissions
+
+| Permission | Type | Reason | Install warning |
+|---|---|---|---|
+| `storage` | Required | Settings, timer state, history | None |
+| `alarms` | Required | End phases, update badge | None |
+| `offscreen` | Required, added in M5 | Play the bundled sound | None |
+| `notifications` | Optional, added in M5 | System notification | Shown when the user enables it |
+
+No host permissions, no content scripts, no `tabs`. Declare a permission only in the milestone that uses it.
+
+### 5.3 Components
+
+- **Service worker:** owns the timer and is the only writer of storage. It processes changes one at a time so rapid clicks are not lost.
+- **Popup:** reads state and sends commands. It calculates the visible countdown from `endsAt`.
+- **Offscreen document (M5):** plays the sound only.
+- **Timer logic:** pure functions that receive the current time as an argument, with no Chrome API calls, so they can be unit tested.
+
+### 5.4 Timer reliability
+
+- Store the scheduled end time (`endsAt`), never a decreasing counter. The service worker can stop at any time.
+- Use one alarm for the phase end and one repeating alarm, every minute, for the badge.
+- Run one `reconcile(now)` function when the service worker starts, on every alarm, and when the popup opens. It ends overdue phases, applies section 4.4, recreates missing alarms, and updates the badge.
+- `reconcile` must be idempotent: repeated calls never save a session twice.
+- Do not pass `persistAcrossSessions` to `alarms.create()`. It requires Chrome 150, and `reconcile` already covers missing alarms.
+
+### 5.5 Data model
+
+All data lives in `chrome.storage.local`.
+
+```ts
+type InterruptionKind = "self" | "external";
+
+interface Interruption {
+  at: number; // epoch ms
+  kind: InterruptionKind;
+}
+
+interface SessionRecord {
+  id: string;
+  startedAt: number;
+  endedAt: number;
+  plannedMinutes: number;
+  outcome: "completed" | "abandoned";
+  interruptions: Interruption[];
+}
+
+type RunningPhase = "focus" | "shortBreak" | "longBreak";
+
+type TimerState =
+  | { status: "idle"; next: RunningPhase }
+  | {
+      status: "running" | "needsReview";
+      sessionId: string;
+      phase: RunningPhase;
+      startedAt: number;
+      endsAt: number;
+      plannedMinutes: number;
+      interruptions: Interruption[];
+    };
+
+interface StoredData {
+  schemaVersion: 1;
+  consent: { version: number; acceptedAt: number } | null;
+  settings: Settings; // section 4.7
+  timer: TimerState;
+  cycle: { completed: number; localDate: string };
+  sessions: SessionRecord[];
+}
+```
+
+- Breaks are not stored in history.
+- Delete sessions that started more than 90 days ago, on service worker start and whenever a session is saved.
+
+### 5.6 Security and code rules
+
+- Bundle all code and assets. No remote code, `eval`, or CDN.
+- No `fetch`, `XMLHttpRequest`, WebSocket, or similar calls.
+- Minification is allowed; obfuscation is not.
+
+### 5.7 Language and accessibility
+
+- English UI. Keep all visible text in `_locales/en/messages.json` so it can be translated later.
+- All actions work with the keyboard, with visible focus and accessible names.
+- Text meets WCAG 2.1 AA contrast. Screen readers hear phase changes, not every second.
+
+## 6. Quality
+
+**CI on every PR:** lint, type check, unit tests, production build, permission check, and an uploadable ZIP as an artifact. The permission check fails if the built manifest differs from the approved list for that milestone.
+
+**Required unit tests**
+
+- Every transition in section 4.2, including the long break cycle
+- `reconcile` on time, late, repeated, and with missing alarms
+- Interruptions on completed and abandoned sessions
+- Summary totals around local midnight and the 7-day limit
+- 90-day deletion
+
+**Required manual tests in Chrome**
+
+- Close the popup during a session; it still ends on time
+- Stop the service worker during a session; it still ends on time
+- Close and reopen Chrome before and after the scheduled end
+- Sleep the laptop past the scheduled end
+- Click the interruption buttons rapidly
+- Delete all data during a session
+
+## 7. Chrome Web Store requirements
+
+Reviewed on 2026-12-23. Check the official pages again before each submission.
+
+### 7.1 Privacy
+
+- Storing data only on the device still counts as handling user data. A privacy policy is required.
+- Disclosure and consent must appear inside the extension. The store description is not enough.
+- The privacy policy, dashboard answers, and actual behavior must match.
+- Publish the policy with GitHub Pages from this repository. Include what is stored, why, retention, deletion, that nothing is shared, and a statement of compliance with the Limited Use requirements.
+
+### 7.2 Listing
+
+- Name, detailed description, category, and language
+- Store icon: 128x128 PNG, with artwork of about 96x96 and transparent padding
+- At least 1 screenshot, up to 5: 1280x800, square corners, no padding
+- Small promo image: 440x280. Optional, but listings without it appear after those that have it
+- Support URL: GitHub Issues
+
+### 7.3 Draft permission justifications
+
+- **storage:** Saves the user's settings, current timer, and focus history on their device.
+- **alarms:** Ends focus sessions and breaks on time and updates the minutes on the badge.
+- **offscreen:** Plays a short bundled sound when a session or break ends.
+- **notifications (optional):** Shows a system notification when a session or break ends, only if the user turns it on.
+
+### 7.4 Naming
+
+Do not use "Pomodoro", variations of it, or tomato imagery in the name, icon, listing, UI, or screenshots. The owner of the mark states that using it in an app's name, subtitle, or description requires a license. Use "focus timer", "focus session", and "break".
+
+### 7.5 Account tasks (Luis only)
+
+- [ ] Choose a dedicated Google account; its email cannot be changed later
+- [ ] Turn on 2-Step Verification
+- [ ] Register and pay the one-time fee
+- [ ] Set the public publisher name and verify the contact email
+- [ ] Add trusted tester accounts
+
+## 8. Milestones
+
+One milestone per branch and PR. Claude Code proposes a plan first and waits for approval. Luis tests in Chrome and merges.
+
+### M1. Foundation
+
+Repository, build, minimal popup, service worker, CI, ZIP artifact, README.
+
+**Done when:** the ZIP from CI loads in Chrome, no warnings appear, and CI blocks an unapproved permission.
+
+### M2. Reliable timer and interruptions
+
+Phases, `reconcile`, alarms, badge, interruptions, late endings, session storage. Uses default durations.
+
+**Done when:** section 6 tests for these features pass, including stopping the service worker and sleeping the laptop.
+
+### M3. Privacy
+
+First-run consent, delete all data, 90-day deletion, published privacy policy.
+
+**Done when:** no session data exists before consent, deletion leaves nothing behind, and the policy matches the behavior.
+
+### M4. Private store submission
+
+Icon, screenshots, listing text, privacy answers, submission with **Private** visibility to trusted testers. The listing describes only features that already work.
+
+**Done when:** the extension is approved and installed from the store on Luis's computer. Work on M5 may start during review.
+
+### M5. Complete MVP
+
+Summary, settings, sound, optional notification, accessibility pass. Released as an update to the private item.
+
+**Done when:** all of section 3 works and the update installs over the M4 version without losing data.
+
+### M6. Public release
+
+Final name, final assets, policy check, change to **Public**.
+
+**Done when:** the public listing is live and a person outside the project can install it.
+
+## 9. Working rules for Claude Code
+
+1. Read this file before planning. If something is unclear or conflicts, ask.
+2. Work only on the approved milestone.
+3. Never merge, publish, or submit to the store.
+4. Code, comments, commits, and documentation are in English.
+5. Each PR explains what changed, why, how to test it in Chrome, and any React or TypeScript concept that is new in the codebase, in plain terms.
+6. If the implementation needs to differ from this SPEC, propose the SPEC change in the same PR.
+
+## 10. Open items
+
+| Item | Needed by |
+|---|---|
+| Final name, checked in the store and for trademarks | M4 if possible, otherwise M6 |
+| Icon direction, without tomato imagery | M4 |
+| Data categories to select in the dashboard | M4 |
+| Sound file and license | M5 |
+
+## 11. References
+
+- [Program Policies](https://developer.chrome.com/docs/webstore/program-policies/policies)
+- [User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)
+- [Publish in the Chrome Web Store](https://developer.chrome.com/docs/webstore/publish)
+- [Review process](https://developer.chrome.com/docs/webstore/review-process)
+- [Listing information](https://developer.chrome.com/docs/webstore/cws-dashboard-listing)
+- [Images](https://developer.chrome.com/docs/webstore/images)
+- [Permissions list](https://developer.chrome.com/docs/extensions/reference/permissions-list)
+- [Alarms API](https://developer.chrome.com/docs/extensions/reference/api/alarms)
+- [Offscreen API](https://developer.chrome.com/docs/extensions/reference/api/offscreen)
+- [Pomodoro trademark licensing](https://www.pomodorotechnique.com/?p=162)
