@@ -1,8 +1,8 @@
 # SPEC: Focus timer with interruption log (Chrome extension)
 
 - **Status:** Approved for planning
-- **Version:** 0.4 (2026-12-29)
-- **Working name:** Focus Log (placeholder; see Open items)
+- **Version:** 0.5 (2026-12-29)
+- **Name:** Focus Culprit (final; section 7.4)
 
 ## 1. Purpose
 
@@ -52,6 +52,7 @@ Do not add code, permissions, or settings for these now.
 - The service worker enforces consent, not only the popup. Without it, every timer command is rejected and nothing is written.
 - Data saved without any consent, as M2 did, is deleted when the service worker starts.
 - Accepting names the version that was shown. Any version other than the current one is rejected. Accepting the current version again changes nothing.
+- Changing only the name does not change the version.
 - If data practices change, increase the version and ask again. Until the user accepts, the saved data is kept but not used, commands are rejected, and only the 90-day deletion and "Delete all data" change it.
 
 ### 4.2 Phases
@@ -253,7 +254,8 @@ interface StoredData {
 - Sample sessions for testing the 7-day and 90-day limits are in `scripts/manual/`. No extension code may import them, and they run only in the fast build.
 - The CI check is required on `main`, so a failed check prevents merging.
 - The approved list is in the repository. A PR that changes it must say so, and Luis reviews the change.
-- Before M4, "uploadable" means a valid structure with `manifest.json` at the ZIP root. The icons the store requires are added in M4.
+- The ZIP has `manifest.json` at its root and includes the icons. Upload the one from the CI run on `main`, never one from a PR.
+- Tests check the size of every icon and store image, the length of the short description, and that `store/listing.md` matches the extension.
 
 **Required unit tests**
 
@@ -282,24 +284,30 @@ interface StoredData {
 
 ## 7. Chrome Web Store requirements
 
-Reviewed on 2026-12-23; privacy pages reviewed again on 2026-12-29. Check the official pages again before each submission.
+Reviewed on 2026-12-23; all pages reviewed again on 2026-12-29. Check the official pages again before each submission.
 
 ### 7.1 Privacy
 
 - Storing data only on the device still counts as handling user data. A privacy policy is required.
-- Disclosure and consent must appear inside the extension. The store description is not enough.
+- Disclosure and consent must appear inside the extension. The store description is not enough. The program policies also say "prior to installation", so the store description discloses the data too.
+- Since August 2026, all data collection must be prominently disclosed, even when it is closely related to the single purpose.
+- **Data category: "User activity" only,** because the extension records when the user clicks its buttons. Google's public pages do not list the categories, so Luis confirms the label in the dashboard. Do not select "I do not collect any user data".
 - The privacy policy, dashboard answers, and actual behavior must match.
 - Publish the policy with GitHub Pages from `main` and `/docs` in this repository, which is public. It must not contain a personal email; the contact is GitHub Issues. Include what is stored, why, retention, deletion, that nothing is shared, and a statement of compliance with the Limited Use requirements.
 
 ### 7.2 Listing
 
-- Name, detailed description, category, and language
+- All text and answers are in `store/listing.md`, in dashboard order. Describe only features that work in the submitted version, and use no keyword more than 5 times.
+- Name, detailed description, category (Workflow & Planning), and language
 - Store icon: 128x128 PNG, with artwork of about 96x96 and transparent padding
-- At least 1 screenshot, up to 5: 1280x800, square corners, no padding
-- Small promo image: 440x280. Optional, but listings without it appear after those that have it
+- At least 1 screenshot, up to 5: 1280x800, square corners, no padding. `npm run store:images` makes them from the real popup in the production build, with sample data.
+- Small promo image: 440x280. Optional, but listings without it appear after those that have it. Google reviews it only for public items, so in M6.
+- Icon: a mask on a teal square. At 16 and 32 px, both eyes stay visible above the minutes badge.
 - Support URL: GitHub Issues
 
-### 7.3 Draft permission justifications
+### 7.3 Permission justifications
+
+The text for the dashboard is in `store/listing.md`. The last two are drafts for M5: requesting a permission before it is used is not allowed.
 
 - **storage:** Saves the user's settings, current timer, and focus history on their device.
 - **alarms:** Ends focus sessions and breaks on time and updates the minutes on the badge.
@@ -307,6 +315,8 @@ Reviewed on 2026-12-23; privacy pages reviewed again on 2026-12-29. Check the of
 - **notifications (optional):** Shows a system notification when a session or break ends, only if the user turns it on.
 
 ### 7.4 Naming
+
+The name is "Focus Culprit". The repository and the policy address keep "focus-timer". A search on 2026-12-29 found no store item with this name. That is not a legal check; Luis searches the trademark offices before M6.
 
 Do not use "Pomodoro", variations of it, or tomato imagery in the name, icon, listing, UI, or screenshots. The owner of the mark states that using it in an app's name, subtitle, or description requires a license. Use "focus timer", "focus session", and "break".
 
@@ -344,9 +354,9 @@ First-run consent, delete all data, 90-day deletion, summary, cycle progress, a 
 
 ### M4. Private store submission
 
-Icon, screenshots, listing text, privacy answers, submission with **Private** visibility to trusted testers. The listing describes only features that already work.
+Final name, icon, screenshots, listing text, privacy answers, submission with **Private** visibility to trusted testers. The listing describes only features that already work.
 
-**Done when:** the extension is approved and installed from the store on Luis's computer. Work on M5 may start during review.
+**Done when:** the extension is approved and installed from the store on Luis's computer. The PR can be merged earlier, because the ZIP comes from `main`. Work on M5 may start during review.
 
 ### M5. Complete MVP
 
@@ -356,7 +366,7 @@ Settings, sound, optional notification, accessibility pass. Released as an updat
 
 ### M6. Public release
 
-Final name, final assets, policy check, change to **Public**.
+Trademark search, final assets, policy check, change to **Public**.
 
 **Done when:** the public listing is live and a person outside the project can install it.
 
@@ -375,9 +385,8 @@ Final name, final assets, policy check, change to **Public**.
 |---|---|
 | Store review risk: stored data is not encrypted (section 5.6) | M4 |
 | What the progress shows if "Sessions before long break" is lowered during a cycle | M5 |
-| Final name, checked in the store and for trademarks; the privacy policy must use the same name | M4 if possible, otherwise M6 |
-| Icon direction, without tomato imagery | M4 |
-| Data categories to select in the dashboard | M4 |
+| Trademark search for "Focus Culprit" | M6 |
+| Confirm the "User activity" label in the dashboard | M4 |
 | Sound file and license | M5 |
 
 ## 11. References
@@ -388,6 +397,9 @@ Final name, final assets, policy check, change to **Public**.
 - [Review process](https://developer.chrome.com/docs/webstore/review-process)
 - [Listing information](https://developer.chrome.com/docs/webstore/cws-dashboard-listing)
 - [Images](https://developer.chrome.com/docs/webstore/images)
+- [Privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy)
+- [Policy changes, July 2026](https://developer.chrome.com/blog/cws-policy-updates-2026)
+- [Dashboard changes, December 2026](https://developer.chrome.com/blog/cws-updates-dec-2026)
 - [Permissions list](https://developer.chrome.com/docs/extensions/reference/permissions-list)
 - [Alarms API](https://developer.chrome.com/docs/extensions/reference/api/alarms)
 - [Offscreen API](https://developer.chrome.com/docs/extensions/reference/api/offscreen)
