@@ -16,3 +16,49 @@ h1 {
 p {
   margin: 0 0 8px;
 }
+
+.phase {
+  font-weight: 600;
+}
+
+.countdown {
+  font-size: 40px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+button {
+  flex: 1;
+  padding: 8px;
+  border: 1px solid #0b57d0;
+  border-radius: 6px;
+  background: #0b57d0;
+  color: #ffffff;
+  font: inherit;
+}
+
+button.secondary {
+  background: #ffffff;
+  color: #0b57d0;
+}
+
+button:disabled {
+  opacity: 0.6;
+}
+
+button:focus-visible {
+  outline: 3px solid #1f2328;
+  outline-offset: 2px;
+}
+
+.fast-build {
+  padding: 4px 8px;
+  background: #ffe08a;
+  font-weight: 600;
+}

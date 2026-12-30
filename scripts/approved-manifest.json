@@ -1,5 +1,5 @@
 {
-  "permissions": [],
+  "permissions": ["storage", "alarms"],
   "optional_permissions": [],
   "host_permissions": [],
   "optional_host_permissions": [],

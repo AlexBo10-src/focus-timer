@@ -5,10 +5,97 @@
   },
   "extensionDescription": {
     "message": "A focus timer that helps you see what interrupts your focus.",
-    "description": "Short description shown by Chrome and in the popup."
+    "description": "Short description shown by Chrome."
   },
-  "popupNotReady": {
-    "message": "The timer is not available yet.",
-    "description": "Popup text shown until the timer is added."
+  "suggestFocus": {
+    "message": "Ready to focus",
+    "description": "Popup title when the next suggested phase is focus."
+  },
+  "suggestShortBreak": {
+    "message": "Time for a short break",
+    "description": "Popup title when the next suggested phase is a short break."
+  },
+  "suggestLongBreak": {
+    "message": "Time for a long break",
+    "description": "Popup title when the next suggested phase is a long break."
+  },
+  "runningFocus": {
+    "message": "Focus session",
+    "description": "Popup title while a focus session is running."
+  },
+  "runningShortBreak": {
+    "message": "Short break",
+    "description": "Popup title while a short break is running."
+  },
+  "runningLongBreak": {
+    "message": "Long break",
+    "description": "Popup title while a long break is running."
+  },
+  "reviewTitle": {
+    "message": "Does this focus session count?",
+    "description": "Popup title when a focus session ended while the computer was unavailable."
+  },
+  "reviewExplanation": {
+    "message": "It was due to end on $DATE$, but Chrome was closed or your computer was asleep.",
+    "description": "Explains why the popup asks whether the session counts.",
+    "placeholders": {
+      "date": { "content": "$1", "example": "Dec 24, 2:05 PM" }
+    }
+  },
+  "reviewYes": {
+    "message": "Yes, it counts",
+    "description": "Button that saves the reviewed session as completed."
+  },
+  "reviewNo": {
+    "message": "No",
+    "description": "Button that saves the reviewed session as abandoned."
+  },
+  "plannedMinutes": {
+    "message": "Length: $MINUTES$ min",
+    "description": "Duration of the suggested phase.",
+    "placeholders": {
+      "minutes": { "content": "$1", "example": "25" }
+    }
+  },
+  "startFocus": {
+    "message": "Start focus",
+    "description": "Button that starts a focus session."
+  },
+  "startBreak": {
+    "message": "Start break",
+    "description": "Button that starts the suggested break."
+  },
+  "skipBreak": {
+    "message": "Skip break",
+    "description": "Button that skips a suggested or running break."
+  },
+  "interruptedBy": {
+    "message": "Interrupted by:",
+    "description": "Label above the two interruption buttons."
+  },
+  "interruptionSelf": {
+    "message": "Me",
+    "description": "Button that records an interruption caused by the user."
+  },
+  "interruptionExternal": {
+    "message": "Someone else",
+    "description": "Button that records an interruption caused by another person."
+  },
+  "interruptionCount": {
+    "message": "Interruptions: $TOTAL$ (Me: $SELF$, Someone else: $EXTERNAL$)",
+    "description": "Interruptions saved in the current session.",
+    "placeholders": {
+      "total": { "content": "$1", "example": "3" },
+      "self": { "content": "$2", "example": "2" },
+      "external": { "content": "$3", "example": "1" }
+    }
+  },
+  "abandonFocus": {
+    "message": "Abandon session",
+    "description": "Button that ends the focus session early and saves it as abandoned."
+  },
+  "errorNotSaved": {
+    "message": "Something went wrong and your last action may not be saved. Try again.",
+    "description": "Error shown when the service worker could not process an action."
   }
 }

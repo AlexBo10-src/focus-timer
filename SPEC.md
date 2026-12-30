@@ -1,7 +1,7 @@
 # SPEC: Focus timer with interruption log (Chrome extension)
 
 - **Status:** Approved for planning
-- **Version:** 0.2 (2026-12-24)
+- **Version:** 0.3 (2026-12-24)
 - **Working name:** Focus Log (placeholder; see Open items)
 
 ## 1. Purpose
@@ -61,10 +61,14 @@ Do not add code, permissions, or settings for these now.
 
 - Phases never start automatically. When one ends, the popup suggests the next.
 - After a completed focus session, suggest a short break, or a long break after every 4 completed sessions.
+- After an abandoned focus session, including a "No" in review, suggest focus.
+- A break suggested on an earlier local day is replaced by focus. A break earned after midnight, by a session that started the day before, is still suggested.
 - When a break is suggested, show both "Start break" and "Skip break". Skipping it suggests focus.
 - Abandoned sessions do not advance the cycle. The cycle resets after a long break, when a long break is skipped (before or after it starts), and on a new local day.
 - A session that crosses midnight counts toward the cycle of the local date on which it started, not the new day's cycle.
 - There is no pause.
+- A click applies only to what the user was looking at. If the phase already ended or the suggestion changed, the click is rejected and the popup shows the current state.
+- The second click of a double-click must not press a button that appears in the same place.
 - Changed durations apply from the next phase.
 
 ### 4.3 Interruptions
@@ -82,11 +86,13 @@ A phase ends late when it is processed more than 2 minutes after its scheduled e
 - **Break:** return to `idle` silently.
 - The user must answer before starting another phase.
 
-**Known limitation:** if the computer sleeps and wakes before the scheduled end, the timer continues by clock time. Detecting this needs the `idle` permission, which is outside the MVP.
+A phase that reaches its scheduled end uses that time as its end time, even when it is processed later. A session abandoned early uses the time of the click.
+
+**Known limitation:** if the computer sleeps and wakes, or Chrome is closed and reopened, before the scheduled end, the timer continues by clock time and the session can count as completed. Detecting sleep needs the `idle` permission, which is outside the MVP.
 
 ### 4.5 Alerts
 
-- **Badge:** minutes remaining, rounded up. Focus and breaks use different colors, but color is not the only cue in the popup.
+- **Badge:** minutes remaining, rounded up, and empty when idle. Focus and breaks use different colors, but color is not the only cue in the popup.
 - **Sound:** on by default, can be turned off. The audio file is bundled and its license is recorded in the repository.
 - **Notification:** off by default. Turning it on requests the optional permission from that click. If denied, the setting stays off and everything else works.
 
@@ -136,8 +142,8 @@ No host permissions, no content scripts, no `tabs`. Declare a permission only in
 
 ### 5.3 Components
 
-- **Service worker:** owns the timer and is the only writer of storage. It processes changes one at a time so rapid clicks are not lost.
-- **Popup:** reads state and sends commands. It calculates the visible countdown from `endsAt`.
+- **Service worker:** owns the timer and is the only writer of storage. It processes changes one at a time so rapid clicks are not lost, and confirms a command only after saving it.
+- **Popup:** reads state and sends commands. Start and skip name the suggested phase; commands on a running or reviewed session send its `sessionId`. It calculates the visible countdown from `endsAt`.
 - **Offscreen document (M5):** plays the sound only.
 - **Timer logic:** pure functions that receive the current time as an argument, with no Chrome API calls, so they can be unit tested.
 
@@ -145,13 +151,14 @@ No host permissions, no content scripts, no `tabs`. Declare a permission only in
 
 - Store the scheduled end time (`endsAt`), never a decreasing counter. The service worker can stop at any time.
 - Use one alarm for the phase end and one repeating alarm, every minute, for the badge.
-- Run one `reconcile(now)` function when the service worker starts, on every alarm, and when the popup opens. It ends overdue phases, applies section 4.4, recreates missing alarms, and updates the badge.
+- Run one `reconcile(now)` function when the service worker starts, when Chrome starts, on every alarm, when the popup opens or its countdown reaches zero, and before every command. It ends overdue phases, applies section 4.4, recreates missing alarms, and updates the badge.
+- Apply the new-day rule in section 4.2 again after each command.
 - `reconcile` must be idempotent: repeated calls never save a session twice.
 - Do not pass `persistAcrossSessions` to `alarms.create()`. It requires Chrome 150, and `reconcile` already covers missing alarms.
 
 ### 5.5 Data model
 
-All data lives in `chrome.storage.local`.
+All data lives in `chrome.storage.local` under one key, so a session and the timer state are always saved together.
 
 ```ts
 type InterruptionKind = "self" | "external";
@@ -181,9 +188,17 @@ interface ActivePhase {
 }
 
 type TimerState =
-  | { status: "idle"; next: RunningPhase }
+  | { status: "idle"; next: RunningPhase; since: number }
   | ({ status: "running"; phase: RunningPhase } & ActivePhase)
   | ({ status: "needsReview"; phase: "focus" } & ActivePhase); // breaks never need review
+
+// M5 adds sound and notification.
+interface Settings {
+  focusMinutes: number;
+  shortBreakMinutes: number;
+  longBreakMinutes: number;
+  sessionsBeforeLongBreak: number;
+}
 
 interface StoredData {
   schemaVersion: 1;
@@ -195,6 +210,7 @@ interface StoredData {
 }
 ```
 
+- `since` is the scheduled end when a phase reached its end, including after a review, and the click time otherwise.
 - Breaks are not stored in history.
 - Delete sessions that started more than 90 days ago, on service worker start and whenever a session is saved. Deletion is therefore not exact to the day; the disclosure and privacy policy must say so.
 
@@ -214,6 +230,7 @@ interface StoredData {
 
 **CI on every PR:** lint, type check, unit tests, production build, permission check, and an uploadable ZIP as an artifact. The permission check fails if the built manifest differs from the approved list for that milestone. It covers `permissions`, `optional_permissions`, `host_permissions`, `optional_host_permissions`, and `content_scripts`.
 
+- CI also fails if the production build contains the short durations used for manual tests. They exist only in a separate build, `dist-fast`.
 - The CI check is required on `main`, so a failed check prevents merging.
 - The approved list is in the repository. A PR that changes it must say so, and Luis reviews the change.
 - Before M4, "uploadable" means a valid structure with `manifest.json` at the ZIP root. The icons the store requires are added in M4.
@@ -225,6 +242,7 @@ interface StoredData {
 - Interruptions on completed and abandoned sessions
 - Summary totals around local midnight and the 7-day limit
 - 90-day deletion
+- Commands that no longer match the current state
 
 **Required manual tests in Chrome**
 
@@ -232,7 +250,8 @@ interface StoredData {
 - Stop the service worker during a session; it still ends on time
 - Close and reopen Chrome before and after the scheduled end
 - Sleep the laptop past the scheduled end
-- Click the interruption buttons rapidly
+- Click the interruption buttons rapidly; every click counts
+- Double-click Start and Skip; the button that appears next is not pressed
 - Delete all data during a session
 
 ## 7. Chrome Web Store requirements
@@ -285,7 +304,7 @@ Repository, build, minimal popup, service worker, CI, ZIP artifact, README.
 
 ### M2. Reliable timer and interruptions
 
-Phases, `reconcile`, alarms, badge, interruptions, late endings, session storage. Uses default durations. For local testing only, because consent arrives in M3; clear its data before testing M3.
+Phases, `reconcile`, alarms, badge, interruptions, late endings, session storage. Uses default durations. For local testing only, because consent arrives in M3; clear its data before testing M3. The summary, 90-day deletion, and "Delete all data" tests belong to M3.
 
 **Done when:** section 6 tests for these features pass, including stopping the service worker and sleeping the laptop.
 

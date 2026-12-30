@@ -1,0 +1,14 @@
+import type { StoredData } from "./core/types.ts";
+
+// Everything is under one key, so a session and the timer state are always saved together.
+const DATA_KEY = "data";
+
+export async function loadData(): Promise<StoredData | undefined> {
+  const items = await chrome.storage.local.get<{ [DATA_KEY]?: StoredData }>(DATA_KEY);
+  return items[DATA_KEY];
+}
+
+// Only the service worker may call this (SPEC 5.3).
+export async function saveData(data: StoredData): Promise<void> {
+  await chrome.storage.local.set({ [DATA_KEY]: data });
+}
