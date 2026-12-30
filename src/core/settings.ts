@@ -11,7 +11,7 @@ const DEFAULT_SETTINGS: Settings = {
 const FAST_SETTINGS: Settings = {
   focusMinutes: 2,
   shortBreakMinutes: 1,
-  longBreakMinutes: 1,
+  longBreakMinutes: 2,
   sessionsBeforeLongBreak: 4,
 };
 

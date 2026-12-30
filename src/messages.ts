@@ -10,7 +10,12 @@ export type Command =
   | { type: "answerReview"; sessionId: string; counts: boolean };
 
 // "sync" asks the service worker to reconcile without changing anything else.
-export type Message = Command | { type: "sync" };
+// "acceptDisclosure" names the version the user saw, so an outdated screen cannot accept.
+export type Message =
+  | Command
+  | { type: "sync" }
+  | { type: "acceptDisclosure"; version: number }
+  | { type: "deleteAll" };
 
-// "rejected": the command no longer matches the timer. "failed": it could not be saved.
+// "rejected": the command does not match the current state, or there is no consent. "failed": it could not be saved.
 export type Reply = { ok: true } | { ok: false; reason: "rejected" | "failed" };

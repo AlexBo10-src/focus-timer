@@ -5,14 +5,14 @@ const FOCUS_COLOR = "#0b57d0";
 const BREAK_COLOR = "#146c2e";
 const REVIEW_COLOR = "#8a4b00";
 
-// Makes the alarms and the badge match the timer.
-export async function applyEffects(timer: TimerState, now: number): Promise<void> {
+// Makes the alarms and the badge match the timer. null means there is no timer.
+export async function applyEffects(timer: TimerState | null, now: number): Promise<void> {
   await Promise.all([syncAlarms(timer, now), updateBadge(timer, now)]);
 }
 
-async function syncAlarms(timer: TimerState, now: number): Promise<void> {
+async function syncAlarms(timer: TimerState | null, now: number): Promise<void> {
   const expected = new Map<string, chrome.alarms.AlarmCreateInfo>();
-  if (timer.status === "running") {
+  if (timer?.status === "running") {
     const minutesAfterNextChange = minutesRemaining(timer.endsAt, now) - 1;
     // The names include the session, so an alarm left from another phase is never reused.
     expected.set(`phase-end:${timer.sessionId}`, { when: timer.endsAt });
@@ -32,7 +32,7 @@ async function syncAlarms(timer: TimerState, now: number): Promise<void> {
   ]);
 }
 
-async function updateBadge(timer: TimerState, now: number): Promise<void> {
+async function updateBadge(timer: TimerState | null, now: number): Promise<void> {
   const { text, color } = describeBadge(timer, now);
   await Promise.all([
     chrome.action.setBadgeText({ text }),
@@ -41,8 +41,9 @@ async function updateBadge(timer: TimerState, now: number): Promise<void> {
   ]);
 }
 
-function describeBadge(timer: TimerState, now: number): { text: string; color: string } {
-  switch (timer.status) {
+function describeBadge(timer: TimerState | null, now: number): { text: string; color: string } {
+  switch (timer?.status) {
+    case undefined:
     case "idle":
       return { text: "", color: FOCUS_COLOR };
     case "needsReview":

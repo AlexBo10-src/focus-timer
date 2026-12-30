@@ -1,5 +1,5 @@
 body {
-  width: 280px;
+  width: 400px;
   margin: 0;
   padding: 16px;
   box-sizing: border-box;
@@ -13,8 +13,112 @@ h1 {
   font-size: 18px;
 }
 
+h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
 p {
   margin: 0 0 8px;
+}
+
+a {
+  color: #0b57d0;
+}
+
+.disclosure {
+  line-height: 1.4;
+}
+
+.disclosure p {
+  margin-bottom: 6px;
+}
+
+.disclosure ul {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dots {
+  display: flex;
+  gap: 4px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.dot.done {
+  background: currentColor;
+}
+
+/* The frame, icon, and size set a long break apart without color. */
+.long-break {
+  margin-bottom: 12px;
+  padding: 12px 12px 4px;
+  border: 4px double #1f2328;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.long-break .phase {
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.long-break .progress {
+  justify-content: center;
+}
+
+table {
+  width: 100%;
+  margin-bottom: 8px;
+  border-collapse: collapse;
+}
+
+caption {
+  padding-top: 8px;
+  border-top: 1px solid #d0d7de;
+  font-weight: 600;
+  text-align: left;
+}
+
+th {
+  font-weight: 400;
+  text-align: left;
+}
+
+thead th,
+td {
+  text-align: right;
+}
+
+td {
+  font-variant-numeric: tabular-nums;
+}
+
+.detail th {
+  padding-left: 16px;
+}
+
+.summary-empty {
+  padding-top: 8px;
+  border-top: 1px solid #d0d7de;
 }
 
 .phase {
@@ -48,10 +152,38 @@ button.secondary {
   color: #0b57d0;
 }
 
+button.danger {
+  border-color: #b3261e;
+  background: #b3261e;
+}
+
+/* Must stay in the left half: see DeleteData.tsx. */
+button.link {
+  max-width: 45%;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: #57606a;
+  text-decoration: underline;
+}
+
+.actions.stacked {
+  flex-direction: column;
+}
+
+.confirmation {
+  margin-top: 4px;
+  padding: 12px 12px 4px;
+  border: 1px solid #b3261e;
+  border-radius: 6px;
+}
+
 button:disabled {
   opacity: 0.6;
 }
 
+/* The confirmation moves the focus itself, so show it after a mouse click too. */
+.confirmation button:focus,
 button:focus-visible {
   outline: 3px solid #1f2328;
   outline-offset: 2px;

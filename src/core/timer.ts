@@ -13,6 +13,7 @@ import type {
 
 export const MINUTE_MS = 60_000;
 const LATE_LIMIT_MS = 2 * MINUTE_MS;
+export const RETENTION_MS = 90 * 24 * 60 * MINUTE_MS;
 
 export function createInitialData(now: number): StoredData {
   return {
@@ -26,7 +27,22 @@ export function createInitialData(now: number): StoredData {
 }
 
 export function reconcile(data: StoredData, now: number): StoredData {
-  return dropOldSuggestion(endOverduePhase(data, now), now);
+  return dropOldSuggestion(deleteExpired(endOverduePhase(data, now), now), now);
+}
+
+// Deletes everything about sessions that started more than 90 days ago, including one
+// that still waits for review.
+export function deleteExpired(data: StoredData, now: number): StoredData {
+  const oldestAllowed = now - RETENTION_MS;
+  const { timer } = data;
+  const sessions = data.sessions.filter(({ startedAt }) => startedAt >= oldestAllowed);
+  const timerExpired = timer.status !== "idle" && timer.startedAt < oldestAllowed;
+  if (!timerExpired && sessions.length === data.sessions.length) return data;
+  return {
+    ...data,
+    sessions,
+    timer: timerExpired ? { status: "idle", next: "focus", since: timer.endsAt } : timer,
+  };
 }
 
 // Returns null when the command does not match the current state.

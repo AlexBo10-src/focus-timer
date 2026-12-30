@@ -2,16 +2,16 @@ import { useEffect, useState } from "react";
 
 const GUARD_MS = 500;
 
-// Keeps a new view's buttons disabled for a moment, so the second click of a
+// Keeps buttons inactive for a moment after the view changes, so the second click of a
 // double-click does not press the button that replaced the first one.
-// Popup gives each view a key, so this starts again whenever the view changes.
-export function useClickGuard(): boolean {
-  const [guarded, setGuarded] = useState(true);
+// It starts again when the component appears and whenever `view` changes.
+export function useClickGuard(view = ""): boolean {
+  const [readyView, setReadyView] = useState<string | null>(null);
 
   useEffect(() => {
-    const timeout = setTimeout(() => setGuarded(false), GUARD_MS);
+    const timeout = setTimeout(() => setReadyView(view), GUARD_MS);
     return () => clearTimeout(timeout);
-  }, []);
+  }, [view]);
 
-  return guarded;
+  return readyView !== view;
 }

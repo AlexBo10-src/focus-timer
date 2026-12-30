@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MINUTE_MS } from "../core/timer.ts";
+import { DISCLOSURE_VERSION } from "../core/consent.ts";
+import { createInitialData, MINUTE_MS, RETENTION_MS } from "../core/timer.ts";
 import type { StoredData } from "../core/types.ts";
+import type { Message } from "../messages.ts";
 import { installFakeChrome } from "./fakeChrome.ts";
 
 const NOON = new Date(2026, 0, 10, 12).getTime();
 const FOCUS_END = NOON + 25 * MINUTE_MS;
+const ACCEPT = { type: "acceptDisclosure", version: DISCLOSURE_VERSION } as const;
+const START = { type: "start", phase: "focus" } as const;
+const REJECTED = { ok: false, reason: "rejected" };
 
 let fake: ReturnType<typeof installFakeChrome>;
 let controller: typeof import("./controller.ts");
@@ -18,6 +23,8 @@ async function restartServiceWorker() {
 beforeEach(async () => {
   fake = installFakeChrome();
   await restartServiceWorker();
+  await controller.handleMessage(ACCEPT, NOON);
+  fake.set.mockClear();
 });
 
 async function startFocus(): Promise<string> {
@@ -139,7 +146,7 @@ describe("commands", () => {
     fake.set.mockRejectedValueOnce(new Error("no space"));
     const start = () => controller.handleMessage({ type: "start", phase: "focus" }, NOON);
     expect(await start()).toEqual({ ok: false, reason: "failed" });
-    expect(fake.stored()).toBeUndefined();
+    expect(fake.stored()?.timer.status).toBe("idle");
     expect(fake.alarms.size).toBe(0);
     expect(await start()).toEqual({ ok: true });
     log.mockRestore();
@@ -153,6 +160,137 @@ describe("commands", () => {
     expect(fake.alarms.size).toBe(2);
     log.mockRestore();
   });
+});
+
+describe("consent", () => {
+  const COMMANDS: Message[] = [
+    START,
+    { type: "skipSuggestedBreak", phase: "shortBreak" },
+    { type: "skipRunningBreak", sessionId: "s1" },
+    { type: "logInterruption", sessionId: "s1", kind: "self" },
+    { type: "abandon", sessionId: "s1" },
+    { type: "answerReview", sessionId: "s1", counts: true },
+  ];
+
+  it.each(COMMANDS)("rejects $type and writes nothing without consent", async (command) => {
+    fake.reset();
+    expect(await controller.handleMessage(command, NOON)).toEqual(REJECTED);
+    await controller.reconcileNow(NOON);
+    expect(fake.set).not.toHaveBeenCalled();
+    expect(fake.alarms.size).toBe(0);
+  });
+
+  it("deletes data and alarms that M2 saved without consent", async () => {
+    await startFocus();
+    const m2 = fake.stored();
+    if (!m2) throw new Error("nothing stored");
+    fake.reset({ ...m2, consent: null });
+    await controller.reconcileNow(NOON);
+    expect(fake.stored()).toBeUndefined();
+    expect(fake.alarms.size).toBe(0);
+    expect(fake.badge.text).toBe("");
+  });
+
+  it("saves the version and time, and then allows a session", async () => {
+    fake.reset();
+    expect(await controller.handleMessage(ACCEPT, NOON)).toEqual({ ok: true });
+    expect(fake.stored()).toEqual({
+      ...createInitialData(NOON),
+      consent: { version: DISCLOSURE_VERSION, acceptedAt: NOON },
+    });
+    await startFocus();
+  });
+
+  it("changes nothing when the current version is accepted again", async () => {
+    await startFocus();
+    await controller.reconcileNow(FOCUS_END);
+    const before = fake.stored();
+    fake.set.mockClear();
+    expect(await controller.handleMessage(ACCEPT, FOCUS_END + 1)).toEqual({ ok: true });
+    expect(fake.set).not.toHaveBeenCalled();
+    expect(fake.clear).not.toHaveBeenCalled();
+    expect(fake.stored()).toEqual(before);
+  });
+
+  it("keeps the first acceptance on a double click", async () => {
+    fake.reset();
+    await Promise.all([
+      controller.handleMessage(ACCEPT, NOON),
+      controller.handleMessage(START, NOON + 1),
+      controller.handleMessage(ACCEPT, NOON + 2),
+    ]);
+    expect(fake.stored()?.consent?.acceptedAt).toBe(NOON);
+    expect(fake.stored()?.timer.status).toBe("running");
+  });
+});
+
+describe("delete all data", () => {
+  const DELETE = { type: "deleteAll" } as const;
+
+  function expectNothingLeft() {
+    expect(fake.stored()).toBeUndefined();
+    expect(fake.alarms.size).toBe(0);
+    expect(fake.badge.text).toBe("");
+  }
+
+  it("stops a running timer, and a late alarm does not bring anything back", async () => {
+    await startFocus();
+    expect(await controller.handleMessage(DELETE, NOON + 1)).toEqual({ ok: true });
+    expectNothingLeft();
+    await controller.reconcileNow(FOCUS_END);
+    expectNothingLeft();
+  });
+
+  it("deletes a session in review", async () => {
+    await startFocus();
+    await controller.reconcileNow(FOCUS_END + 3 * MINUTE_MS);
+    await controller.handleMessage(DELETE, FOCUS_END + 4 * MINUTE_MS);
+    expectNothingLeft();
+  });
+
+  it("deletes the result of earlier commands and rejects later ones", async () => {
+    const sessionId = await startFocus();
+    const interrupt = { type: "logInterruption", sessionId, kind: "self" } as const;
+    const replies = await Promise.all(
+      [interrupt, DELETE, interrupt, START].map((message) =>
+        controller.handleMessage(message, NOON + 1),
+      ),
+    );
+    expect(replies).toEqual([{ ok: true }, { ok: true }, REJECTED, REJECTED]);
+    expectNothingLeft();
+  });
+
+  it("changes nothing when storage cannot be cleared", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await startFocus();
+    const before = fake.stored();
+    fake.clear.mockRejectedValueOnce(new Error("disk"));
+    const reply = await controller.handleMessage(DELETE, NOON + 1);
+    expect(reply).toEqual({ ok: false, reason: "failed" });
+    expect(fake.stored()).toEqual(before);
+    expect(fake.alarms.size).toBe(2);
+    log.mockRestore();
+  });
+
+  it("cleans up alarms later if that part fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await startFocus();
+    fake.clearAlarm.mockRejectedValueOnce(new Error("alarm failed"));
+    expect(await controller.handleMessage(DELETE, NOON + 1)).toEqual({ ok: true });
+    expect(fake.stored()).toBeUndefined();
+    await controller.reconcileNow(NOON + 2);
+    expectNothingLeft();
+    log.mockRestore();
+  });
+});
+
+it("discards a session that waited more than 90 days for review", async () => {
+  await startFocus();
+  await controller.reconcileNow(NOON + RETENTION_MS);
+  expect(fake.badge.text).toBe("?");
+  await controller.reconcileNow(NOON + RETENTION_MS + 1);
+  expect(fake.stored()).toMatchObject({ timer: { status: "idle", next: "focus" }, sessions: [] });
+  expect(fake.badge.text).toBe("");
 });
 
 it("registers every listener and reconciles when the service worker starts", async () => {
