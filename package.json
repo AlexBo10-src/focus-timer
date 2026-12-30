@@ -13,7 +13,9 @@
     "build": "vite build --mode production",
     "build:fast": "vite build --mode fast",
     "check:manifest": "node scripts/check-manifest.ts",
-    "check:build": "node scripts/check-build.ts"
+    "check:build": "node scripts/check-build.ts",
+    "store:icons": "node scripts/store/icons.ts",
+    "store:images": "npm run build && node scripts/store/images.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

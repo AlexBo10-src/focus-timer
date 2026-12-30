@@ -11,7 +11,7 @@ const files = readdirSync("docs", { recursive: true, withFileTypes: true })
 it("has a page at the address that the extension opens", () => {
   expect(PRIVACY_POLICY_URL.startsWith(SITE)).toBe(true);
   const page = join("docs", PRIVACY_POLICY_URL.slice(SITE.length), "index.html");
-  expect(readFileSync(page, "utf8")).toContain("<h1>Focus Log privacy policy</h1>");
+  expect(readFileSync(page, "utf8")).toContain("<h1>Focus Culprit privacy policy</h1>");
 });
 
 it.each(files)("has no email address in %s", (file) => {

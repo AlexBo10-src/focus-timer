@@ -1,4 +1,4 @@
-# Focus timer
+# Focus Culprit
 
 A Chrome extension: a focus timer that helps you see what interrupts your focus.
 
@@ -19,7 +19,7 @@ npm run build
 2. Click **Load unpacked** and select the `dist` folder.
 3. After each new build, click the reload icon on the extension's card.
 
-To use the build from CI, open the CI run on GitHub, download `focus-timer-extension` under **Artifacts**, unzip it, and select the unzipped folder.
+To use the build from CI, open the CI run on GitHub, download `focus-culprit-extension` under **Artifacts**, unzip it, and select the unzipped folder.
 
 ## Test with short durations
 
@@ -55,8 +55,18 @@ The policy is in `docs/privacy/index.html`. GitHub Pages publishes the `docs` fo
 | `npm run build:fast` | Creates the build for manual tests in `dist-fast` |
 | `npm run check:manifest` | Compares the permissions in `dist` with the approved list |
 | `npm run check:build` | Fails if `dist` contains the short test durations |
+| `npm run store:icons` | Creates the PNG icons from `icons/`, and `screenshots/icon-preview.png` |
+| `npm run store:images` | Builds `dist` and creates the images in `store/images` |
 
-CI runs all of these except `dev` and `build:fast` on every pull request.
+CI runs all of these except `dev`, `build:fast`, and the `store` commands on every pull request.
+
+## Chrome Web Store
+
+`store/listing.md` has the text for every dashboard field, in order. `store/images` has the screenshots and the promo tile.
+
+The `store` commands need Google Chrome. They use a temporary profile with sample data. If Chrome is not in the default macOS location, set `CHROME_PATH`. Run `npm run store:images` again when the popup changes.
+
+Upload the ZIP from the CI run on `main`, without unzipping it. Every upload needs a higher `version` in `public/manifest.json`.
 
 ## Permissions
 
