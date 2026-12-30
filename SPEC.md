@@ -1,7 +1,7 @@
 # SPEC: Focus timer with interruption log (Chrome extension)
 
 - **Status:** Approved for planning
-- **Version:** 0.3 (2026-12-24)
+- **Version:** 0.4 (2026-12-29)
 - **Working name:** Focus Log (placeholder; see Open items)
 
 ## 1. Purpose
@@ -27,6 +27,7 @@ The user runs timed focus sessions and breaks. During a focus session, one click
 - Start, skip break, abandon focus, log interruption
 - Minutes remaining on the toolbar badge
 - Sound when a phase ends; optional system notification
+- Progress toward the long break, such as "Session 3 of 4"
 - Summary for today and the last 7 days
 - First-run data disclosure with consent
 - Delete all data
@@ -45,10 +46,13 @@ Do not add code, permissions, or settings for these now.
 
 ### 4.1 First run
 
-- Until the user accepts, the popup shows only the disclosure screen. No timer runs and no session data is stored.
-- The screen states what is stored (settings, session times, outcomes, interruptions), why, that it stays in this browser, and when it is deleted: on request, or automatically once it is more than 90 days old, the next time the extension starts or saves a session. It links to the privacy policy.
+- Until the user accepts, the popup shows only the disclosure screen. No timer runs and nothing is stored.
+- The screen states what is stored (settings, current timer and cycle progress, session times, planned length, outcomes, interruptions, and the acceptance itself), why, that it stays in this browser, and when it is deleted: on request, when the extension is removed, or, for sessions more than 90 days old, automatically the next time the extension runs. It links to the privacy policy.
 - Consent requires an explicit click on a clearly labeled button. Store the acceptance time and the disclosure version.
-- If data practices change, increase the version and ask again.
+- The service worker enforces consent, not only the popup. Without it, every timer command is rejected and nothing is written.
+- Data saved without any consent, as M2 did, is deleted when the service worker starts.
+- Accepting names the version that was shown. Any version other than the current one is rejected. Accepting the current version again changes nothing.
+- If data practices change, increase the version and ask again. Until the user accepts, the saved data is kept but not used, commands are rejected, and only the 90-day deletion and "Delete all data" change it.
 
 ### 4.2 Phases
 
@@ -68,7 +72,9 @@ Do not add code, permissions, or settings for these now.
 - A session that crosses midnight counts toward the cycle of the local date on which it started, not the new day's cycle.
 - There is no pause.
 - A click applies only to what the user was looking at. If the phase already ended or the suggestion changed, the click is rejected and the popup shows the current state.
-- The second click of a double-click must not press a button that appears in the same place.
+- The second click of a double-click must not press a button that appears in the same place. This includes the buttons shown after "Agree and continue", "Delete all data", and "Delete everything".
+- The popup always shows the progress toward the long break: "Session 3 of 4" for focus (suggested, running, or in review), "2 of 4 sessions done" for a short break, and "All 4 sessions done" for a long break. On a new local day, suggested focus shows "Session 1".
+- A long break must look clearly different from a short one without relying on color: a frame, an icon, a larger title, and buttons that name the type of break.
 - Changed durations apply from the next phase.
 
 ### 4.3 Interruptions
@@ -85,6 +91,7 @@ A phase ends late when it is processed more than 2 minutes after its scheduled e
 - **Focus:** enter `needsReview`, show `?` on the badge, and play no sound. "Yes" saves it as completed, with the scheduled end as its end time. "No" saves it as abandoned, also with the scheduled end as its end time.
 - **Break:** return to `idle` silently.
 - The user must answer before starting another phase.
+- A session that started more than 90 days ago is discarded instead of waiting for an answer, and the timer returns to `idle` with focus suggested.
 
 A phase that reaches its scheduled end uses that time as its end time, even when it is processed later. A session abandoned early uses the time of the click.
 
@@ -104,7 +111,7 @@ For today and the last 7 days (including today), show:
 - Abandoned focus sessions
 - Interruptions: total, Me, Someone else
 
-A session belongs to the local date on which it started. With no data, show a short empty state.
+A session and all its interruptions belong to the local date on which the session started. "Last 7 days" means today and the 6 local dates before it, not 168 hours. Dates use the computer's current time zone. Running sessions and sessions in review are not counted. With no sessions in the last 7 days, show a short empty state.
 
 ### 4.7 Settings
 
@@ -117,7 +124,12 @@ A session belongs to the local date on which it started. With no data, show a sh
 | Sound | On | On / Off |
 | System notification | Off | On / Off |
 
-**Delete all data** asks for confirmation, stops any timer, clears storage and alarms, removes the optional permission, and returns to the first-run screen.
+**Delete all data** asks for confirmation, stops any timer, clears storage and alarms, removes the optional permission (from M5), and returns to the first-run screen.
+
+- Until M5 adds the settings screen, it is at the bottom of the popup.
+- A running session, or one in review, is discarded, not saved as abandoned.
+- It uses the same queue as every other change. Commands before it finish and are then deleted; commands after it find no consent and are rejected.
+- The confirmation opens below the button, which stays in place, and the two never overlap horizontally, so a second click cannot press "Delete everything" even if the popup scrolls. Keyboard focus moves to "Cancel".
 
 ## 5. Technical design
 
@@ -145,6 +157,7 @@ No host permissions, no content scripts, no `tabs`. Declare a permission only in
 - **Service worker:** owns the timer and is the only writer of storage. It processes changes one at a time so rapid clicks are not lost, and confirms a command only after saving it.
 - **Popup:** reads state and sends commands. Start and skip name the suggested phase; commands on a running or reviewed session send its `sessionId`. It calculates the visible countdown from `endsAt`.
 - **Offscreen document (M5):** plays the sound only.
+- **Storage access:** only `src/storage.ts` uses `chrome.storage`, so encryption could be added there (section 5.6). Lint enforces this.
 - **Timer logic:** pure functions that receive the current time as an argument, with no Chrome API calls, so they can be unit tested.
 
 ### 5.4 Timer reliability
@@ -212,13 +225,19 @@ interface StoredData {
 
 - `since` is the scheduled end when a phase reached its end, including after a review, and the click time otherwise.
 - Breaks are not stored in history.
-- Delete sessions that started more than 90 days ago, on service worker start and whenever a session is saved. Deletion is therefore not exact to the day; the disclosure and privacy policy must say so.
+- Nothing is stored before consent, so saved data always has a `consent` value. `null` only appears in data from M2.
+- Delete sessions that started more than 90 × 24 hours ago on every `reconcile`, including a session waiting for review. Deletion happens only when the extension runs, so it is not exact to the day; the disclosure and privacy policy must say so.
 
 ### 5.6 Security and code rules
 
 - Bundle all code and assets. No remote code, `eval`, or CDN.
 - No `fetch`, `XMLHttpRequest`, WebSocket, or similar calls.
 - Minification is allowed; obfuscation is not.
+
+**Decision: stored data is not encrypted (2026-12-29).** The [User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) (question 9) says user data must be "stored at rest using a strong encryption method". The extension would have to keep the key in the same browser profile as the data, so encryption would add little protection. The privacy policy says the data is not encrypted.
+
+- **Risk:** this is our reading, not a confirmation from Google. A reviewer could reject the extension for it in M4.
+- **If that happens:** add encryption in `src/storage.ts` and update the policy.
 
 ### 5.7 Language and accessibility
 
@@ -231,6 +250,7 @@ interface StoredData {
 **CI on every PR:** lint, type check, unit tests, production build, permission check, and an uploadable ZIP as an artifact. The permission check fails if the built manifest differs from the approved list for that milestone. It covers `permissions`, `optional_permissions`, `host_permissions`, `optional_host_permissions`, and `content_scripts`.
 
 - CI also fails if the production build contains the short durations used for manual tests. They exist only in a separate build, `dist-fast`.
+- Sample sessions for testing the 7-day and 90-day limits are in `scripts/manual/`. No extension code may import them, and they run only in the fast build.
 - The CI check is required on `main`, so a failed check prevents merging.
 - The approved list is in the repository. A PR that changes it must say so, and Luis reviews the change.
 - Before M4, "uploadable" means a valid structure with `manifest.json` at the ZIP root. The icons the store requires are added in M4.
@@ -241,7 +261,10 @@ interface StoredData {
 - `reconcile` on time, late, repeated, and with missing alarms
 - Interruptions on completed and abandoned sessions
 - Summary totals around local midnight and the 7-day limit
-- 90-day deletion
+- 90-day deletion, including a session waiting for review
+- Consent: every command rejected without it, repeated acceptance, and data saved by M2
+- "Delete all data" with a running timer, queued commands, and failures
+- Cycle progress in every state
 - Commands that no longer match the current state
 
 **Required manual tests in Chrome**
@@ -253,17 +276,20 @@ interface StoredData {
 - Click the interruption buttons rapidly; every click counts
 - Double-click Start and Skip; the button that appears next is not pressed
 - Delete all data during a session
+- Double-click "Delete all data" and "Agree and continue"; the button that appears next is not pressed
+- View both breaks in grayscale; they still look different
+- Open the privacy policy from the extension
 
 ## 7. Chrome Web Store requirements
 
-Reviewed on 2026-12-23. Check the official pages again before each submission.
+Reviewed on 2026-12-23; privacy pages reviewed again on 2026-12-29. Check the official pages again before each submission.
 
 ### 7.1 Privacy
 
 - Storing data only on the device still counts as handling user data. A privacy policy is required.
 - Disclosure and consent must appear inside the extension. The store description is not enough.
 - The privacy policy, dashboard answers, and actual behavior must match.
-- Publish the policy with GitHub Pages from this repository, which will be public. Include what is stored, why, retention, deletion, that nothing is shared, and a statement of compliance with the Limited Use requirements.
+- Publish the policy with GitHub Pages from `main` and `/docs` in this repository, which is public. It must not contain a personal email; the contact is GitHub Issues. Include what is stored, why, retention, deletion, that nothing is shared, and a statement of compliance with the Limited Use requirements.
 
 ### 7.2 Listing
 
@@ -304,15 +330,17 @@ Repository, build, minimal popup, service worker, CI, ZIP artifact, README.
 
 ### M2. Reliable timer and interruptions
 
-Phases, `reconcile`, alarms, badge, interruptions, late endings, session storage. Uses default durations. For local testing only, because consent arrives in M3; clear its data before testing M3. The summary, 90-day deletion, and "Delete all data" tests belong to M3.
+Phases, `reconcile`, alarms, badge, interruptions, late endings, session storage. Uses default durations. For local testing only, because consent arrives in M3, which deletes this data. The summary, 90-day deletion, and "Delete all data" tests belong to M3.
 
 **Done when:** section 6 tests for these features pass, including stopping the service worker and sleeping the laptop.
 
 ### M3. Privacy and summary
 
-First-run consent, delete all data, 90-day deletion, summary, published privacy policy.
+First-run consent, delete all data, 90-day deletion, summary, cycle progress, a distinct long break, and the privacy policy.
 
 **Done when:** no session data exists before consent, deletion leaves nothing behind, the summary shows correct totals, and the policy matches the behavior.
+
+**After the merge:** Luis sets GitHub Pages to `main` and `/docs`, and the policy link is tested from the extension. It must work before M4 starts.
 
 ### M4. Private store submission
 
@@ -345,7 +373,9 @@ Final name, final assets, policy check, change to **Public**.
 
 | Item | Needed by |
 |---|---|
-| Final name, checked in the store and for trademarks | M4 if possible, otherwise M6 |
+| Store review risk: stored data is not encrypted (section 5.6) | M4 |
+| What the progress shows if "Sessions before long break" is lowered during a cycle | M5 |
+| Final name, checked in the store and for trademarks; the privacy policy must use the same name | M4 if possible, otherwise M6 |
 | Icon direction, without tomato imagery | M4 |
 | Data categories to select in the dashboard | M4 |
 | Sound file and license | M5 |
