@@ -37,6 +37,6 @@ jobs:
       - name: Upload extension ZIP
         uses: actions/upload-artifact@v7
         with:
-          name: focus-timer-extension
+          name: focus-culprit-extension
           path: dist/
           if-no-files-found: error

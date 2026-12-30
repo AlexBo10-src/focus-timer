@@ -1,0 +1,12 @@
+<!-- For 16 and 32 px. Chrome's badge hides everything below y = 7, so the eyes end at y = 6. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <rect width="16" height="16" rx="3.5" fill="#0f9488" />
+  <path
+    d="M1 2.7C3 1 5.8 1.6 8 2.6 10.2 1.6 13 1 15 2.7 15.5 6.8 13.9 10 11.3 10 9.4 10 9 8.3 8 8.3 7 8.3 6.6 10 4.7 10 2.1 10 .5 6.8 1 2.7Z"
+    fill="#ffffff"
+  />
+  <rect x="3" y="3" width="3" height="3" rx="0.6" fill="#134e4a" />
+  <rect x="10" y="3" width="3" height="3" rx="0.6" fill="#134e4a" />
+  <rect x="5" y="4" width="1" height="1" fill="#ffd54a" />
+  <rect x="12" y="4" width="1" height="1" fill="#ffd54a" />
+</svg>
