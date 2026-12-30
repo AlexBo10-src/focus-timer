@@ -25,15 +25,27 @@ export function installFakeChrome() {
     await Promise.resolve();
     items = copy;
   });
+  const clear = vi.fn(async () => {
+    await Promise.resolve();
+    items = {};
+  });
   const create = vi.fn(async (name: string, info: chrome.alarms.AlarmCreateInfo) => {
     alarms.set(name, info);
   });
 
+  const clearAlarm = vi.fn(async (name: string) => alarms.delete(name));
+
+  // Replaces what is stored, as if another version had saved it.
+  const reset = (data?: StoredData) => {
+    items = data ? { data } : {};
+    set.mockClear();
+  };
+
   vi.stubGlobal("chrome", {
-    storage: { local: { get, set } },
+    storage: { local: { get, set, clear } },
     alarms: {
       create,
-      clear: async (name: string) => alarms.delete(name),
+      clear: clearAlarm,
       getAll: async () => [...alarms.keys()].map((name) => ({ name })),
       onAlarm: event("alarm"),
     },
@@ -51,5 +63,5 @@ export function installFakeChrome() {
     },
   });
 
-  return { alarms, badge, listeners, create, set, stored: () => items.data };
+  return { alarms, badge, listeners, create, set, clear, clearAlarm, reset, stored: () => items.data };
 }

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Command } from "../messages.ts";
-import { applyCommand, createInitialData, minutesRemaining, MINUTE_MS, reconcile } from "./timer.ts";
+import {
+  applyCommand,
+  createInitialData,
+  minutesRemaining,
+  MINUTE_MS,
+  reconcile,
+  RETENTION_MS,
+} from "./timer.ts";
 import type { BreakPhase, RunningPhase, StoredData } from "./types.ts";
 
 const time = (day: number, hour: number, minute = 0) =>
@@ -309,4 +316,47 @@ it("rounds the remaining minutes up", () => {
   expect(minutesRemaining(FOCUS_END, NOON + 1)).toBe(25);
   expect(minutesRemaining(FOCUS_END, NOON + MINUTE_MS)).toBe(24);
   expect(minutesRemaining(FOCUS_END, FOCUS_END - 1)).toBe(1);
+});
+
+describe("90-day limit", () => {
+  const savedAt = (startedAt: number): StoredData => ({
+    ...createInitialData(NOON),
+    sessions: [
+      {
+        id: "old",
+        startedAt,
+        endedAt: startedAt + 1,
+        plannedMinutes: 25,
+        outcome: "completed",
+        interruptions: [],
+      },
+    ],
+  });
+
+  it.each([
+    ["just under", -1, 1],
+    ["exactly at", 0, 1],
+    ["just over", 1, 0],
+  ])("handles a saved session %s the limit", (_name, extra, count) => {
+    const data = savedAt(NOON - RETENTION_MS - extra);
+    expect(reconcile(data, NOON).sessions).toHaveLength(count);
+  });
+
+  it.each([
+    ["running", focusing],
+    ["in review", inReview],
+  ])("discards a session that was %s", (_name, create) => {
+    expect(reconcile(create(), NOON + RETENTION_MS).timer.status).toBe("needsReview");
+    expect(reconcile(create(), NOON + RETENTION_MS + 1)).toMatchObject({
+      timer: { status: "idle", next: "focus" },
+      sessions: [],
+      cycle: { completed: 0 },
+    });
+  });
+
+  it("rejects an answer that comes after the limit", () => {
+    const now = NOON + RETENTION_MS + 1;
+    const answer = { type: "answerReview", sessionId: "s1", counts: true } as const;
+    expect(applyCommand(reconcile(inReview(), now), answer, now, "s2")).toBeNull();
+  });
 });

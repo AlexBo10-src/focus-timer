@@ -1,18 +1,17 @@
-import { applyCommand, createInitialData, reconcile } from "../core/timer.ts";
-import type { Command, Message, Reply } from "../messages.ts";
-import { loadData, saveData } from "../storage.ts";
+import { hasConsent, processMessage } from "../core/consent.ts";
+import type { Message, Reply } from "../messages.ts";
+import { clearData, loadData, saveData } from "../storage.ts";
 import { applyEffects } from "./effects.ts";
 import { createQueue } from "./queue.ts";
 
 const enqueue = createQueue();
 
 export async function handleMessage(message: Message, now = Date.now()): Promise<Reply> {
-  const command = message.type === "sync" ? undefined : message;
   try {
-    const accepted = await enqueue(() => update(now, command));
+    const accepted = await enqueue(() => update(message, now));
     return accepted ? { ok: true } : { ok: false, reason: "rejected" };
   } catch (error) {
-    console.error("Could not update the timer.", error);
+    console.error("Could not update the data.", error);
     return { ok: false, reason: "failed" };
   }
 }
@@ -21,24 +20,23 @@ export async function reconcileNow(now = Date.now()): Promise<void> {
   await handleMessage({ type: "sync" }, now);
 }
 
-// Returns false when the command was rejected. Reads storage every time, because
+// Returns false when the message was rejected. Reads storage every time, because
 // Chrome can stop the service worker and lose anything kept in memory.
-async function update(now: number, command?: Command): Promise<boolean> {
-  const stored = (await loadData()) ?? createInitialData(now);
-  const current = reconcile(stored, now);
-  const changed = command
-    ? applyCommand(current, command, now, crypto.randomUUID())
-    : current;
-  const next = changed ? reconcile(changed, now) : current;
+async function update(message: Message, now: number): Promise<boolean> {
+  const stored = await loadData();
+  const { data, accepted } = processMessage(stored, message, now, crypto.randomUUID());
 
-  if (next !== stored) {
-    await saveData(next);
+  if (!data) {
+    if (stored || message.type === "deleteAll") await clearData();
+  } else if (data !== stored) {
+    await saveData(data);
   }
   try {
-    await applyEffects(next.timer, now);
+    // Without consent the timer does not run, so it has no alarms or badge.
+    await applyEffects(hasConsent(data) ? data.timer : null, now);
   } catch (error) {
-    // The data is already saved. The next reconcile repairs the alarms and the badge.
+    // The change is already saved. The next reconcile repairs the alarms and the badge.
     console.error("Could not update the alarms or the badge.", error);
   }
-  return changed !== null;
+  return accepted;
 }

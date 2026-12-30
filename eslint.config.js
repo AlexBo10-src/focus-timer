@@ -33,4 +33,17 @@ export default defineConfig(
       ],
     },
   },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/storage.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression[object.name='chrome'][property.name='storage']",
+          message: "Use src/storage.ts (SPEC 5.3).",
+        },
+      ],
+    },
+  },
 );

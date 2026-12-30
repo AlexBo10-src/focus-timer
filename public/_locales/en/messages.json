@@ -61,14 +61,6 @@
     "message": "Start focus",
     "description": "Button that starts a focus session."
   },
-  "startBreak": {
-    "message": "Start break",
-    "description": "Button that starts the suggested break."
-  },
-  "skipBreak": {
-    "message": "Skip break",
-    "description": "Button that skips a suggested or running break."
-  },
   "interruptedBy": {
     "message": "Interrupted by:",
     "description": "Label above the two interruption buttons."
@@ -97,5 +89,165 @@
   "errorNotSaved": {
     "message": "Something went wrong and your last action may not be saved. Try again.",
     "description": "Error shown when the service worker could not process an action."
+  },
+  "startShortBreak": {
+    "message": "Start $MINUTES$-min short break",
+    "description": "Button that starts a short break.",
+    "placeholders": {
+      "minutes": { "content": "$1", "example": "5" }
+    }
+  },
+  "startLongBreak": {
+    "message": "Start $MINUTES$-min long break",
+    "description": "Button that starts a long break.",
+    "placeholders": {
+      "minutes": { "content": "$1", "example": "15" }
+    }
+  },
+  "skipShortBreak": {
+    "message": "Skip short break",
+    "description": "Button that skips a suggested or running short break."
+  },
+  "skipLongBreak": {
+    "message": "Skip long break",
+    "description": "Button that skips a suggested or running long break."
+  },
+  "longBreakEarned": {
+    "message": "You earned $MINUTES$ minutes.",
+    "description": "Shown when a long break is suggested.",
+    "placeholders": {
+      "minutes": { "content": "$1", "example": "15" }
+    }
+  },
+  "progressFocus": {
+    "message": "Session $NUMBER$ of $TOTAL$",
+    "description": "Position of the focus session in the cycle.",
+    "placeholders": {
+      "number": { "content": "$1", "example": "3" },
+      "total": { "content": "$2", "example": "4" }
+    }
+  },
+  "progressShortBreak": {
+    "message": "$DONE$ of $TOTAL$ sessions done",
+    "description": "Progress toward the long break, shown for a short break.",
+    "placeholders": {
+      "done": { "content": "$1", "example": "2" },
+      "total": { "content": "$2", "example": "4" }
+    }
+  },
+  "progressLongBreak": {
+    "message": "All $TOTAL$ sessions done",
+    "description": "Progress shown for a long break.",
+    "placeholders": {
+      "total": { "content": "$1", "example": "4" }
+    }
+  },
+  "summaryTitle": {
+    "message": "Focus sessions",
+    "description": "Title of the summary table."
+  },
+  "summaryToday": {
+    "message": "Today",
+    "description": "Column of the summary."
+  },
+  "summaryLastSevenDays": {
+    "message": "Last 7 days",
+    "description": "Column of the summary: today and the 6 days before it."
+  },
+  "summaryCompleted": {
+    "message": "Completed",
+    "description": "Row of the summary: completed focus sessions."
+  },
+  "summaryAbandoned": {
+    "message": "Abandoned",
+    "description": "Row of the summary: abandoned focus sessions."
+  },
+  "summaryInterruptions": {
+    "message": "Interruptions",
+    "description": "Row of the summary: all interruptions."
+  },
+  "summaryEmpty": {
+    "message": "No focus sessions in the last 7 days.",
+    "description": "Shown instead of the summary when there is no data."
+  },
+  "deleteAll": {
+    "message": "Delete all data",
+    "description": "Button that opens the confirmation to delete all data."
+  },
+  "deleteQuestion": {
+    "message": "Delete all data?",
+    "description": "Title of the confirmation."
+  },
+  "deleteExplanation": {
+    "message": "This stops the timer and deletes your sessions, interruptions, and settings. You can't undo this.",
+    "description": "Explains what the deletion does."
+  },
+  "deleteCancel": {
+    "message": "Cancel",
+    "description": "Button that closes the confirmation without deleting."
+  },
+  "deleteConfirm": {
+    "message": "Delete everything",
+    "description": "Button that deletes all data."
+  },
+  "disclosureTitle": {
+    "message": "Before you start",
+    "description": "First-run screen."
+  },
+  "disclosureIntro": {
+    "message": "Focus Log saves some data in this browser to run your timer and show what interrupts your focus.",
+    "description": "First-run screen."
+  },
+  "disclosureWhatTitle": {
+    "message": "What it saves",
+    "description": "First-run screen."
+  },
+  "disclosureWhatSettings": {
+    "message": "Your timer settings",
+    "description": "First-run screen."
+  },
+  "disclosureWhatTimer": {
+    "message": "The current timer and your progress toward a long break",
+    "description": "First-run screen."
+  },
+  "disclosureWhatSessions": {
+    "message": "Each focus session: start and end times, planned length, and whether you completed or abandoned it",
+    "description": "First-run screen."
+  },
+  "disclosureWhatInterruptions": {
+    "message": "Each interruption: its time, and whether it was you or someone else",
+    "description": "First-run screen."
+  },
+  "disclosureWhatConsent": {
+    "message": "When you agreed to this notice, and its version",
+    "description": "First-run screen."
+  },
+  "disclosureWhereTitle": {
+    "message": "Where it stays",
+    "description": "First-run screen."
+  },
+  "disclosureWhere": {
+    "message": "Only in this browser, on this computer. It is not sent to the developer or anyone else.",
+    "description": "First-run screen."
+  },
+  "disclosureWhenTitle": {
+    "message": "When it is deleted",
+    "description": "First-run screen."
+  },
+  "disclosureWhen": {
+    "message": "When you choose \"Delete all data\" or remove the extension. Sessions more than 90 days old are deleted automatically the next time the extension runs.",
+    "description": "First-run screen."
+  },
+  "disclosurePolicy": {
+    "message": "Read the privacy policy (opens in a new tab)",
+    "description": "Link on the first-run screen."
+  },
+  "disclosureChoice": {
+    "message": "Nothing is saved until you agree. If you don't agree, close this window.",
+    "description": "First-run screen."
+  },
+  "disclosureAccept": {
+    "message": "Agree and continue",
+    "description": "Button that gives consent."
   }
 }

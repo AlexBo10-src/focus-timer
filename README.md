@@ -2,7 +2,7 @@
 
 A Chrome extension: a focus timer that helps you see what interrupts your focus.
 
-It is in early development. The timer and the interruption log work with fixed durations. Do not publish this version: it stores sessions before asking for consent, which arrives in milestone M3. See [SPEC.md](SPEC.md) for the full scope and milestones.
+It is in early development. The timer, interruption log, and summary work with fixed durations. Nothing is stored until the user agrees to the notice on the first-run screen. See [SPEC.md](SPEC.md) for the full scope and milestones.
 
 ## Set up
 
@@ -23,13 +23,25 @@ To use the build from CI, open the CI run on GitHub, download `focus-timer-exten
 
 ## Test with short durations
 
-`npm run build:fast` creates a separate build in `dist-fast` with 2-minute focus sessions and 1-minute breaks. Load that folder the same way. Its name ends in "(FAST TEST)", and Chrome keeps its data separate from the normal build.
+`npm run build:fast` creates a separate build in `dist-fast` with 2-minute focus sessions, 1-minute short breaks, and 2-minute long breaks. Load that folder the same way. Its name ends in "(FAST TEST)", and Chrome keeps its data separate from the normal build.
 
 To see the saved data, right-click the popup, choose **Inspect**, and run this in the console:
 
 ```js
 (await chrome.storage.local.get()).data
 ```
+
+### Test the 7-day and 90-day limits
+
+`scripts/manual/sample-sessions.js` replaces the saved sessions with samples at both limits. It runs only in the fast build, and no build contains it.
+
+1. Load `dist-fast`, agree to the notice, and make sure no timer is running.
+2. Right-click the popup, choose **Inspect**, and paste the whole script into the console. Chrome may ask you to type `allow pasting` first.
+3. Compare the summary with the totals that the script prints.
+
+## Privacy policy
+
+The policy is in `docs/privacy/index.html`. GitHub Pages publishes the `docs` folder of `main`. If the data practices change, update the policy and the first-run screen, and increase `DISCLOSURE_VERSION` in `src/core/consent.ts`.
 
 ## Commands
 
