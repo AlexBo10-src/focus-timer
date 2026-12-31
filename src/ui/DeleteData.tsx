@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { ActionButton } from "./ActionButton.tsx";
-import { t } from "./i18n.ts";
+import { t } from "../i18n.ts";
 import { useClickGuard } from "./useClickGuard.ts";
 import type { Send } from "./useStoredData.ts";
 
@@ -10,8 +10,8 @@ interface Props {
 }
 
 // The confirmation opens below the button, which stays in place, so a second click lands
-// on the same button. If the popup scrolls, "Delete everything" is still never under the
-// pointer: it is in the right half, and this button is in the left half (popup.css).
+// on the same button. If the page scrolls, "Delete everything" is still never under the
+// pointer: it is in the right half, and this button is in the left half (ui.css).
 export function DeleteData({ view, send }: Props) {
   const [confirming, setConfirming] = useState(false);
   const guarded = useClickGuard(view);
@@ -19,6 +19,7 @@ export function DeleteData({ view, send }: Props) {
   const cancelButton = useRef<HTMLButtonElement>(null);
 
   function open() {
+    if (guarded && !confirming) return;
     setConfirming(true);
     // A second click moves the focus here. Send it back to Cancel.
     cancelButton.current?.focus();
@@ -36,7 +37,7 @@ export function DeleteData({ view, send }: Props) {
         type="button"
         className="link"
         aria-expanded={confirming}
-        disabled={guarded && !confirming}
+        aria-disabled={guarded && !confirming}
         onClick={open}
       >
         {t("deleteAll")}
@@ -72,7 +73,7 @@ function Confirmation({ view, send, onCancel, cancelButton }: ConfirmationProps)
       </p>
       <p id="delete-explanation">{t("deleteExplanation")}</p>
       <div className="actions">
-        {/* Never disabled, because a disabled button cannot have the focus. */}
+        {/* Always active, because it receives the focus. */}
         <button ref={cancelButton} type="button" className="secondary" onClick={onCancel}>
           {t("deleteCancel")}
         </button>
@@ -80,7 +81,7 @@ function Confirmation({ view, send, onCancel, cancelButton }: ConfirmationProps)
           label={t("deleteConfirm")}
           command={{ type: "deleteAll" }}
           send={send}
-          disabled={guarded}
+          inactive={guarded}
           danger
         />
       </div>

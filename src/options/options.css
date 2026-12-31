@@ -1,0 +1,69 @@
+/* One column that fits any width, so it also works with a large zoom. */
+main {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+h1 {
+  font-size: 22px;
+}
+
+form,
+main > section:not(.disclosure, .delete-data) {
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #d0d7de;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 1fr 88px;
+  column-gap: 12px;
+  align-items: center;
+}
+
+.field p {
+  grid-column: 1 / -1;
+}
+
+input[type="number"] {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #57606a;
+  border-radius: 6px;
+  font: inherit;
+}
+
+input[aria-invalid="true"] {
+  border: 2px solid #b3261e;
+}
+
+.checkbox {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+
+.checkbox input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+}
+
+.help {
+  color: #57606a;
+}
+
+.error {
+  color: #b3261e;
+  font-weight: 600;
+}
+
+form > button,
+section > button.secondary {
+  min-width: 120px;
+  margin-bottom: 8px;
+}

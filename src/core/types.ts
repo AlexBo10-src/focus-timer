@@ -31,11 +31,16 @@ export type TimerState =
   | ({ status: "running"; phase: RunningPhase } & ActivePhase)
   | ({ status: "needsReview"; phase: "focus" } & ActivePhase);
 
-export interface Settings {
+export interface Lengths {
   focusMinutes: number;
   shortBreakMinutes: number;
   longBreakMinutes: number;
   sessionsBeforeLongBreak: number;
+}
+
+// The notification setting is the Chrome permission, so it is not stored (SPEC 4.5).
+export interface Settings extends Lengths {
+  sound: boolean;
 }
 
 export interface StoredData {

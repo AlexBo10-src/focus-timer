@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { cycleProgress } from "./cycleProgress.ts";
 import { applyCommand, createInitialData, MINUTE_MS, reconcile } from "./timer.ts";
 import type { BreakPhase, StoredData } from "./types.ts";
@@ -51,4 +51,41 @@ it("keeps the progress while a session and its break cross midnight", () => {
   expect(cycleProgress(running, afterMidnight - 1).done).toBe(2);
   const ended = reconcile(running, afterMidnight);
   expect(cycleProgress(ended, afterMidnight)).toMatchObject({ phase: "shortBreak", done: 3 });
+});
+
+describe("when the number of sessions changes during a cycle", () => {
+  const withTotal = (data: StoredData, sessionsBeforeLongBreak: number): StoredData => ({
+    ...data,
+    settings: { ...data.settings, sessionsBeforeLongBreak },
+  });
+
+  it.each([
+    ["focus", 3, 2, { done: 1, total: 2 }],
+    ["shortBreak", 3, 2, { done: 1, total: 2 }],
+    ["focus", 3, 3, { done: 2, total: 3 }],
+    ["focus", 3, 8, { done: 3, total: 8 }],
+    // A long break is already earned, so it shows what was really done.
+    ["longBreak", 4, 2, { done: 4, total: 4 }],
+    ["longBreak", 4, 8, { done: 4, total: 4 }],
+  ] as const)("shows %s with %i done and a new total of %i", (phase, done, total, expected) => {
+    const suggested = withTotal(idle(phase, done), total);
+    expect(cycleProgress(suggested, NOON)).toEqual({ phase, ...expected });
+    expect(cycleProgress(start(suggested, NOON), NOON)).toEqual({ phase, ...expected });
+  });
+
+  it("earns the long break with the next completed session, also if focus was running", () => {
+    const lowered = withTotal(start(idle("focus", 3), NOON), 2);
+    const ended = reconcile(lowered, NOON + 25 * MINUTE_MS);
+    expect(ended.timer).toMatchObject({ status: "idle", next: "longBreak" });
+  });
+
+  it("does not replace a short break that is already suggested", () => {
+    const lowered = withTotal(idle("shortBreak", 3), 2);
+    expect(reconcile(lowered, NOON)).toBe(lowered);
+  });
+
+  it("restores the position when the number is raised again", () => {
+    const lowered = withTotal(idle("focus", 3), 2);
+    expect(cycleProgress(withTotal(lowered, 4), NOON)).toMatchObject({ done: 3, total: 4 });
+  });
 });

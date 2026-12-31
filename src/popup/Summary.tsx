@@ -1,6 +1,6 @@
 import { summarize, type Totals } from "../core/summary.ts";
 import type { SessionRecord } from "../core/types.ts";
-import { t } from "./i18n.ts";
+import { t } from "../i18n.ts";
 
 export function Summary({ sessions, now }: { sessions: SessionRecord[]; now: number }) {
   const { today, lastSevenDays } = summarize(sessions, now);

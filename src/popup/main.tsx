@@ -1,17 +1,7 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+import { t } from "../i18n.ts";
+import { render } from "../ui/render.tsx";
 import { Popup } from "./Popup.tsx";
+import "../ui/ui.css";
 import "./popup.css";
 
-const root = document.getElementById("root");
-if (!root) {
-  throw new Error("popup.html has no #root element");
-}
-
-document.title = chrome.i18n.getMessage("extensionName");
-
-createRoot(root).render(
-  <StrictMode>
-    <Popup />
-  </StrictMode>,
-);
+render(<Popup />, t("extensionName"));

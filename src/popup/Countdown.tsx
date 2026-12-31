@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatCountdown } from "./formatCountdown.ts";
-import type { Send } from "./useStoredData.ts";
+import type { Send } from "../ui/useStoredData.ts";
 
 export function Countdown({ endsAt, send }: { endsAt: number; send: Send }) {
   const [now, setNow] = useState(() => Date.now());

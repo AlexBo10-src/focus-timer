@@ -14,6 +14,8 @@
     "build:fast": "vite build --mode fast",
     "check:manifest": "node scripts/check-manifest.ts",
     "check:build": "node scripts/check-build.ts",
+    "sound": "node scripts/sound.ts",
+    "test:update": "npm run build && node scripts/update-test.ts",
     "store:icons": "node scripts/store/icons.ts",
     "store:images": "npm run build && node scripts/store/images.ts"
   },

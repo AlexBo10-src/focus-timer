@@ -90,6 +90,12 @@ export function applyCommand(
   };
 }
 
+// The phase that reconcile is about to end on time, or null. Late endings are silent (SPEC 4.4).
+export function phaseEndingOnTime({ timer }: StoredData, now: number): RunningPhase | null {
+  if (timer.status !== "running" || now < timer.endsAt) return null;
+  return now - timer.endsAt > LATE_LIMIT_MS ? null : timer.phase;
+}
+
 export function minutesRemaining(endsAt: number, now: number): number {
   return Math.ceil((endsAt - now) / MINUTE_MS);
 }
