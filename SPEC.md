@@ -1,7 +1,7 @@
 # SPEC: Focus timer with interruption log (Chrome extension)
 
 - **Status:** Approved for planning
-- **Version:** 0.5 (2026-12-29)
+- **Version:** 0.6 (2026-12-30)
 - **Name:** Focus Culprit (final; section 7.4)
 
 ## 1. Purpose
@@ -46,7 +46,7 @@ Do not add code, permissions, or settings for these now.
 
 ### 4.1 First run
 
-- Until the user accepts, the popup shows only the disclosure screen. No timer runs and nothing is stored.
+- Until the user accepts, the popup and the settings page show only the disclosure screen. No timer runs and nothing is stored. If data with an older consent exists, the settings page also offers "Delete all data".
 - The screen states what is stored (settings, current timer and cycle progress, session times, planned length, outcomes, interruptions, and the acceptance itself), why, that it stays in this browser, and when it is deleted: on request, when the extension is removed, or, for sessions more than 90 days old, automatically the next time the extension runs. It links to the privacy policy.
 - Consent requires an explicit click on a clearly labeled button. Store the acceptance time and the disclosure version.
 - The service worker enforces consent, not only the popup. Without it, every timer command is rejected and nothing is written.
@@ -76,7 +76,9 @@ Do not add code, permissions, or settings for these now.
 - The second click of a double-click must not press a button that appears in the same place. This includes the buttons shown after "Agree and continue", "Delete all data", and "Delete everything".
 - The popup always shows the progress toward the long break: "Session 3 of 4" for focus (suggested, running, or in review), "2 of 4 sessions done" for a short break, and "All 4 sessions done" for a long break. On a new local day, suggested focus shows "Session 1".
 - A long break must look clearly different from a short one without relying on color: a frame, an icon, a larger title, and buttons that name the type of break.
-- Changed durations apply from the next phase.
+- Changed durations apply from the next phase. A changed "Sessions before long break" applies at once, also to a running focus session.
+- If it is lowered during a cycle, the next completed session earns the long break. The progress shows that session as the last one, such as "Session 2 of 2", and the saved count does not change, so raising the number restores the position.
+- A break that is already suggested or running does not change. A long break shows the sessions really completed, such as "All 4 sessions done", whatever the new number is.
 
 ### 4.3 Interruptions
 
@@ -91,6 +93,7 @@ A phase ends late when it is processed more than 2 minutes after its scheduled e
 
 - **Focus:** enter `needsReview`, show `?` on the badge, and play no sound. "Yes" saves it as completed, with the scheduled end as its end time. "No" saves it as abandoned, also with the scheduled end as its end time.
 - **Break:** return to `idle` silently.
+- **Both:** play no sound and show no notification.
 - The user must answer before starting another phase.
 - A session that started more than 90 days ago is discarded instead of waiting for an answer, and the timer returns to `idle` with focus suggested.
 
@@ -101,8 +104,14 @@ A phase that reaches its scheduled end uses that time as its end time, even when
 ### 4.5 Alerts
 
 - **Badge:** minutes remaining, rounded up, and empty when idle. Focus and breaks use different colors, but color is not the only cue in the popup.
-- **Sound:** on by default, can be turned off. The audio file is bundled and its license is recorded in the repository.
+- **When:** sound and notification only announce a focus session or break that reached its end on time (section 4.4). Skipping and abandoning are silent. They come after the change is saved, and a failure never affects the saved data.
+- **Sound:** on by default, can be turned off. `scripts/sound.ts` generates the audio file, so it contains no third-party material. The settings page can play it at any time.
 - **Notification:** off by default. Turning it on requests the optional permission from that click. If denied, the setting stays off and everything else works.
+  - The permission is the setting. It is not stored, so the two cannot disagree. Turning it off removes the permission.
+  - It says only what ended and what comes next, and makes no sound of its own.
+  - There is at most one: a new one replaces the old one. Clicking it only closes it. It is cleared when the next phase starts.
+  - If the permission is removed from outside the settings page while the page is open, the page says so. It does not after the user turns the setting off or deletes all data.
+  - Chrome cannot tell whether the system blocks its notifications, so the page offers a test and explains where to look on a Mac.
 
 ### 4.6 Summary
 
@@ -125,12 +134,18 @@ A session and all its interruptions belong to the local date on which the sessio
 | Sound | On | On / Off |
 | System notification | Off | On / Off |
 
-**Delete all data** asks for confirmation, stops any timer, clears storage and alarms, removes the optional permission (from M5), and returns to the first-run screen.
+Settings are on a separate page that opens in a tab, from the "Settings" button in the popup or from Chrome's own "Options".
 
-- Until M5 adds the settings screen, it is at the bottom of the popup.
+- The four numbers are saved together with "Save". Sound and notification change at once.
+- Only whole numbers in the range are accepted. The page explains the error, the service worker checks again, and nothing is corrected silently.
+
+**Delete all data** asks for confirmation, stops any timer, clears storage and alarms, clears the notification, removes the optional permission, and returns to the first-run screen.
+
+- It is at the bottom of the settings page. In 0.4.0 it was at the bottom of the popup.
+- Data is deleted first. If removing the permission fails, the next `reconcile` tries again.
 - A running session, or one in review, is discarded, not saved as abandoned.
 - It uses the same queue as every other change. Commands before it finish and are then deleted; commands after it find no consent and are rejected.
-- The confirmation opens below the button, which stays in place, and the two never overlap horizontally, so a second click cannot press "Delete everything" even if the popup scrolls. Keyboard focus moves to "Cancel".
+- The confirmation opens below the button, which stays in place, and the two never overlap horizontally, so a second click cannot press "Delete everything" even if the page scrolls. Keyboard focus moves to "Cancel".
 
 ## 5. Technical design
 
@@ -157,7 +172,8 @@ No host permissions, no content scripts, no `tabs`. Declare a permission only in
 
 - **Service worker:** owns the timer and is the only writer of storage. It processes changes one at a time so rapid clicks are not lost, and confirms a command only after saving it.
 - **Popup:** reads state and sends commands. Start and skip name the suggested phase; commands on a running or reviewed session send its `sessionId`. It calculates the visible countdown from `endsAt`.
-- **Offscreen document (M5):** plays the sound only.
+- **Settings page:** reads state and sends commands, like the popup. It also requests and removes the optional permission.
+- **Offscreen document:** plays the sound and closes itself. It is created for each sound and receives no messages.
 - **Storage access:** only `src/storage.ts` uses `chrome.storage`, so encryption could be added there (section 5.6). Lint enforces this.
 - **Timer logic:** pure functions that receive the current time as an argument, with no Chrome API calls, so they can be unit tested.
 
@@ -206,12 +222,13 @@ type TimerState =
   | ({ status: "running"; phase: RunningPhase } & ActivePhase)
   | ({ status: "needsReview"; phase: "focus" } & ActivePhase); // breaks never need review
 
-// M5 adds sound and notification.
+// The notification setting is the Chrome permission, so it is not here (section 4.5).
 interface Settings {
   focusMinutes: number;
   shortBreakMinutes: number;
   longBreakMinutes: number;
   sessionsBeforeLongBreak: number;
+  sound: boolean; // added in 0.5.0
 }
 
 interface StoredData {
@@ -225,6 +242,7 @@ interface StoredData {
 ```
 
 - `since` is the scheduled end when a phase reached its end, including after a review, and the click time otherwise.
+- Data from 0.4.0 has no `sound`. It is read as on and written with the next change. `schemaVersion` stays 1, because nothing else changes and 0.4.0 can still read the data.
 - Breaks are not stored in history.
 - Nothing is stored before consent, so saved data always has a `consent` value. `null` only appears in data from M2.
 - Delete sessions that started more than 90 × 24 hours ago on every `reconcile`, including a session waiting for review. Deletion happens only when the extension runs, so it is not exact to the day; the disclosure and privacy policy must say so.
@@ -243,7 +261,8 @@ interface StoredData {
 ### 5.7 Language and accessibility
 
 - English UI. Keep all visible text in `_locales/en/messages.json` so it can be translated later.
-- All actions work with the keyboard, with visible focus and accessible names.
+- All actions work with the keyboard, with visible focus and accessible names. If a view change removes the focused button, the focus moves to the new title.
+- The popup and the settings page work at 200% zoom.
 - Text meets WCAG 2.1 AA contrast. Screen readers hear phase changes, not every second.
 
 ## 6. Quality
@@ -268,6 +287,11 @@ interface StoredData {
 - "Delete all data" with a running timer, queued commands, and failures
 - Cycle progress in every state
 - Commands that no longer match the current state
+- Settings: limits, rejected values, and data saved by 0.4.0
+- Progress when "Sessions before long break" is lowered and raised during a cycle
+- Sound and notification: once for each phase that ends on time, and none otherwise
+- One notification at a time, cleared by a click and when the next phase starts
+- When the settings page says that Chrome removed the permission
 
 **Required manual tests in Chrome**
 
@@ -277,10 +301,18 @@ interface StoredData {
 - Sleep the laptop past the scheduled end
 - Click the interruption buttons rapidly; every click counts
 - Double-click Start and Skip; the button that appears next is not pressed
-- Delete all data during a session
+- Delete all data from the settings page during a session
 - Double-click "Delete all data" and "Agree and continue"; the button that appears next is not pressed
 - View both breaks in grayscale; they still look different
 - Open the privacy policy from the extension
+- Hear the sound with the popup closed and the service worker stopped
+- Allow, deny, and later remove the notification permission, and block Chrome's notifications in macOS
+- Use the popup and the settings page with only the keyboard, with VoiceOver, and at 200% zoom
+
+**Update tests before each upload**
+
+- `npm run test:update` builds the previous version from its tag, updates it to the current build during a session, confirms that the new service worker is running, and compares the data.
+- Repeat the update with packed extensions, because an unpacked one accepts new permissions without asking.
 
 ## 7. Chrome Web Store requirements
 
@@ -293,6 +325,8 @@ Reviewed on 2026-12-23; all pages reviewed again on 2026-12-29. Check the offici
 - Since August 2026, all data collection must be prominently disclosed, even when it is closely related to the single purpose.
 - **Data category: "User activity" only,** because the extension records when the user clicks its buttons. Google's public pages do not list the categories, so Luis confirms the label in the dashboard. Do not select "I do not collect any user data".
 - The privacy policy, dashboard answers, and actual behavior must match.
+- The policy goes live when a PR is merged, but the new version only after its review. Until then the policy must be true for both, so it names the version when they differ.
+- **M5 does not change the disclosure or its version (2026-12-30).** Whether the sound is on is one more timer setting, and the purpose, place, retention, and sharing stay the same. The system may keep a copy of a notification, so the settings page says it next to that setting and the policy says it too.
 - Publish the policy with GitHub Pages from `main` and `/docs` in this repository, which is public. It must not contain a personal email; the contact is GitHub Issues. Include what is stored, why, retention, deletion, that nothing is shared, and a statement of compliance with the Limited Use requirements.
 
 ### 7.2 Listing
@@ -307,7 +341,7 @@ Reviewed on 2026-12-23; all pages reviewed again on 2026-12-29. Check the offici
 
 ### 7.3 Permission justifications
 
-The text for the dashboard is in `store/listing.md`. The last two are drafts for M5: requesting a permission before it is used is not allowed.
+The text for the dashboard is in `store/listing.md`. Requesting a permission before it is used is not allowed.
 
 - **storage:** Saves the user's settings, current timer, and focus history on their device.
 - **alarms:** Ends focus sessions and breaks on time and updates the minutes on the badge.
@@ -331,6 +365,8 @@ Do not use "Pomodoro", variations of it, or tomato imagery in the name, icon, li
 ## 8. Milestones
 
 One milestone per branch and PR. Claude Code proposes a plan first and waits for approval. Luis tests in Chrome and merges.
+
+Every version submitted to the store gets a tag on the exact commit of `main` that was submitted, such as `v0.4.0`.
 
 ### M1. Foundation
 
@@ -362,6 +398,8 @@ Final name, icon, screenshots, listing text, privacy answers, submission with **
 
 Settings, sound, optional notification, accessibility pass. Released as an update to the private item.
 
+**Merge only after** 0.4.0 is approved and installed, because the live policy comes from `main`.
+
 **Done when:** all of section 3 works and the update installs over the M4 version without losing data.
 
 ### M6. Public release
@@ -384,10 +422,8 @@ Trademark search, final assets, policy check, change to **Public**.
 | Item | Needed by |
 |---|---|
 | Store review risk: stored data is not encrypted (section 5.6) | M4 |
-| What the progress shows if "Sessions before long break" is lowered during a cycle | M5 |
 | Trademark search for "Focus Culprit" | M6 |
 | Confirm the "User activity" label in the dashboard | M4 |
-| Sound file and license | M5 |
 
 ## 11. References
 
@@ -401,6 +437,11 @@ Trademark search, final assets, policy check, change to **Public**.
 - [Policy changes, July 2026](https://developer.chrome.com/blog/cws-policy-updates-2026)
 - [Dashboard changes, December 2026](https://developer.chrome.com/blog/cws-updates-dec-2026)
 - [Permissions list](https://developer.chrome.com/docs/extensions/reference/permissions-list)
+- [Options page](https://developer.chrome.com/docs/extensions/develop/ui/options-page)
+- [Notifications API](https://developer.chrome.com/docs/extensions/reference/api/notifications)
+- [Permissions API](https://developer.chrome.com/docs/extensions/reference/api/permissions)
+- [Permission warnings](https://developer.chrome.com/docs/extensions/develop/concepts/permission-warnings)
+- [Update lifecycle](https://developer.chrome.com/docs/extensions/develop/concepts/extensions-update-lifecycle)
 - [Alarms API](https://developer.chrome.com/docs/extensions/reference/api/alarms)
 - [Offscreen API](https://developer.chrome.com/docs/extensions/reference/api/offscreen)
 - [Pomodoro trademark licensing](https://www.pomodorotechnique.com/?p=162)
