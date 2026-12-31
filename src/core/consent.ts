@@ -1,7 +1,14 @@
 // Consent rules from SPEC 4.1. Increase the version when the data practices change.
-import type { Message } from "../messages.ts";
-import { applyCommand, createInitialData, deleteExpired, reconcile } from "./timer.ts";
-import type { StoredData } from "./types.ts";
+import type { Command, Message, SettingsChange } from "../messages.ts";
+import { validLengths } from "./settings.ts";
+import {
+  applyCommand,
+  createInitialData,
+  deleteExpired,
+  phaseEndingOnTime,
+  reconcile,
+} from "./timer.ts";
+import type { RunningPhase, StoredData } from "./types.ts";
 
 export const DISCLOSURE_VERSION = 1;
 
@@ -9,6 +16,8 @@ export interface Result {
   // undefined means that nothing may stay in storage.
   data: StoredData | undefined;
   accepted: boolean;
+  // The phase that just ended on time, to announce it.
+  ended?: RunningPhase | null;
 }
 
 type ConsentedData = StoredData & { consent: NonNullable<StoredData["consent"]> };
@@ -42,12 +51,30 @@ export function processMessage(
     return { data: stored, accepted: message.version === DISCLOSURE_VERSION };
   }
 
+  const ended = phaseEndingOnTime(stored, now);
   const current = reconcile(stored, now);
   if (message.type === "sync") {
-    return { data: current, accepted: true };
+    return { data: current, accepted: true, ended };
   }
-  const changed = applyCommand(current, message, now, newSessionId);
+  const changed = applyChange(current, message, now, newSessionId);
   return changed
-    ? { data: reconcile(changed, now), accepted: true }
-    : { data: current, accepted: false };
+    ? { data: reconcile(changed, now), accepted: true, ended }
+    : { data: current, accepted: false, ended };
+}
+
+// Returns null when the change is not valid.
+function applyChange(
+  data: StoredData,
+  message: Command | SettingsChange,
+  now: number,
+  newSessionId: string,
+): StoredData | null {
+  if (message.type === "setSound") {
+    return { ...data, settings: { ...data.settings, sound: message.on } };
+  }
+  if (message.type === "saveLengths") {
+    const lengths = validLengths(message.lengths);
+    return lengths && { ...data, settings: { ...data.settings, ...lengths } };
+  }
+  return applyCommand(data, message, now, newSessionId);
 }

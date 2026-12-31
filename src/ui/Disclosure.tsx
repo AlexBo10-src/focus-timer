@@ -1,15 +1,23 @@
+import type { RefObject } from "react";
 import { DISCLOSURE_VERSION } from "../core/consent.ts";
 import { PRIVACY_POLICY_URL } from "../links.ts";
 import { ActionButton } from "./ActionButton.tsx";
-import { t } from "./i18n.ts";
+import { t } from "../i18n.ts";
 import { useClickGuard } from "./useClickGuard.ts";
 import type { Send } from "./useStoredData.ts";
 
-export function Disclosure({ send }: { send: Send }) {
+interface Props {
+  send: Send;
+  title?: RefObject<HTMLHeadingElement | null>;
+}
+
+export function Disclosure({ send, title }: Props) {
   const guarded = useClickGuard();
   return (
     <section className="disclosure">
-      <h2>{t("disclosureTitle")}</h2>
+      <h2 ref={title} tabIndex={-1}>
+        {t("disclosureTitle")}
+      </h2>
       <p>{t("disclosureIntro")}</p>
       <h3>{t("disclosureWhatTitle")}</h3>
       <ul>
@@ -34,7 +42,7 @@ export function Disclosure({ send }: { send: Send }) {
           label={t("disclosureAccept")}
           command={{ type: "acceptDisclosure", version: DISCLOSURE_VERSION }}
           send={send}
-          disabled={guarded}
+          inactive={guarded}
         />
       </div>
     </section>

@@ -15,9 +15,12 @@ export function cycleProgress(
   // Starting focus on a new day starts a new cycle. Show that before the click.
   const startsNewCycle =
     timer.status === "idle" && phase === "focus" && cycle.localDate !== localDate(now);
-  return {
-    phase,
-    done: startsNewCycle ? 0 : cycle.completed,
-    total: settings.sessionsBeforeLongBreak,
-  };
+  if (phase === "longBreak") {
+    // Already earned, so a new number of sessions does not change it.
+    return { phase, done: cycle.completed, total: cycle.completed };
+  }
+  const total = settings.sessionsBeforeLongBreak;
+  // If the number was lowered during the cycle, the next session is the last one.
+  const done = startsNewCycle ? 0 : Math.min(cycle.completed, total - 1);
+  return { phase, done, total };
 }

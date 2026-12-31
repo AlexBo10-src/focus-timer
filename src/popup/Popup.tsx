@@ -1,18 +1,20 @@
+import { type RefObject, useRef } from "react";
 import { hasConsent } from "../core/consent.ts";
 import { cycleProgress } from "../core/cycleProgress.ts";
 import { minutesFor } from "../core/timer.ts";
 import type { StoredData, TimerState } from "../core/types.ts";
+import { t } from "../i18n.ts";
+import { Disclosure } from "../ui/Disclosure.tsx";
+import { useRestoredFocus } from "../ui/useRestoredFocus.ts";
+import { type Send, useStoredData } from "../ui/useStoredData.ts";
 import { BreakView } from "./BreakView.tsx";
-import { DeleteData } from "./DeleteData.tsx";
-import { Disclosure } from "./Disclosure.tsx";
 import { FocusView } from "./FocusView.tsx";
-import { t } from "./i18n.ts";
 import { IdleView } from "./IdleView.tsx";
 import { LongBreakIcon } from "./LongBreakIcon.tsx";
 import { Progress } from "./Progress.tsx";
 import { ReviewView } from "./ReviewView.tsx";
+import { SettingsButton } from "./SettingsButton.tsx";
 import { Summary } from "./Summary.tsx";
-import { type Send, useStoredData } from "./useStoredData.ts";
 
 const SUGGESTED_TITLES = {
   focus: "suggestFocus",
@@ -28,24 +30,32 @@ const RUNNING_TITLES = {
 
 export function Popup() {
   const { snapshot, failed, send } = useStoredData();
+  const title = useRef<HTMLHeadingElement>(null);
+  const data = snapshot?.data;
+  const view = snapshot && (hasConsent(data) ? viewKey(data.timer) : "disclosure");
+  useRestoredFocus(view, title);
+
   return (
     <main>
       <h1>{t("extensionName")}</h1>
-      {__FAST_BUILD__ && (
-        <p className="fast-build">FAST TEST: 2 min focus, 1 min short break, 2 min long break</p>
+      {__FAST_BUILD__ && <p className="fast-build">FAST TEST</p>}
+      {snapshot && hasConsent(data) && (
+        <Main data={data} now={snapshot.readAt} send={send} title={title} />
       )}
-      {snapshot &&
-        (hasConsent(snapshot.data) ? (
-          <Main data={snapshot.data} now={snapshot.readAt} send={send} />
-        ) : (
-          <Disclosure send={send} />
-        ))}
+      {view === "disclosure" && <Disclosure send={send} title={title} />}
       {failed && <p role="alert">{t("errorNotSaved")}</p>}
     </main>
   );
 }
 
-function Main({ data, now, send }: { data: StoredData; now: number; send: Send }) {
+interface MainProps {
+  data: StoredData;
+  now: number;
+  send: Send;
+  title: RefObject<HTMLHeadingElement | null>;
+}
+
+function Main({ data, now, send, title }: MainProps) {
   const progress = cycleProgress(data, now);
   const isLongBreak = progress.phase === "longBreak";
   const view = viewKey(data.timer);
@@ -55,13 +65,15 @@ function Main({ data, now, send }: { data: StoredData; now: number; send: Send }
         {isLongBreak && <LongBreakIcon />}
         {/* Outside the changing view, so screen readers announce each new phase. */}
         <div role="status">
-          <p className="phase">{describeTimer(data.timer)}</p>
+          <h2 ref={title} tabIndex={-1} className="phase">
+            {describeTimer(data.timer)}
+          </h2>
           <Progress progress={progress} />
         </div>
         <CurrentView key={view} data={data} send={send} />
       </section>
       <Summary sessions={data.sessions} now={now} />
-      <DeleteData view={view} send={send} />
+      <SettingsButton view={view} />
     </>
   );
 }

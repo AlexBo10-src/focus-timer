@@ -113,7 +113,7 @@
     "description": "Button that skips a suggested or running long break."
   },
   "longBreakEarned": {
-    "message": "You earned $MINUTES$ minutes.",
+    "message": "You earned it: $MINUTES$ min.",
     "description": "Shown when a long break is suggested.",
     "placeholders": {
       "minutes": { "content": "$1", "example": "15" }
@@ -249,5 +249,153 @@
   "disclosureAccept": {
     "message": "Agree and continue",
     "description": "Button that gives consent."
+  },
+  "openSettings": {
+    "message": "Settings",
+    "description": "Popup button that opens the settings page."
+  },
+  "settingsTitle": {
+    "message": "Focus Culprit settings",
+    "description": "Title of the settings page."
+  },
+  "settingsLengths": {
+    "message": "Lengths",
+    "description": "Settings section with the four numbers."
+  },
+  "settingsFocus": {
+    "message": "Focus",
+    "description": "Length of a focus session."
+  },
+  "settingsShortBreak": {
+    "message": "Short break",
+    "description": "Length of a short break."
+  },
+  "settingsLongBreak": {
+    "message": "Long break",
+    "description": "Length of a long break."
+  },
+  "settingsSessions": {
+    "message": "Sessions before long break",
+    "description": "Completed focus sessions needed for a long break."
+  },
+  "settingsMinutesRange": {
+    "message": "Minutes, from $MIN$ to $MAX$",
+    "description": "Help below a length.",
+    "placeholders": {
+      "min": { "content": "$1", "example": "1" },
+      "max": { "content": "$2", "example": "90" }
+    }
+  },
+  "settingsSessionsRange": {
+    "message": "From $MIN$ to $MAX$",
+    "description": "Help below the number of sessions.",
+    "placeholders": {
+      "min": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "8" }
+    }
+  },
+  "settingsError": {
+    "message": "Enter a whole number from $MIN$ to $MAX$.",
+    "description": "Error below a number that is not valid.",
+    "placeholders": {
+      "min": { "content": "$1", "example": "1" },
+      "max": { "content": "$2", "example": "90" }
+    }
+  },
+  "settingsSave": {
+    "message": "Save",
+    "description": "Button that saves the four numbers."
+  },
+  "settingsSaved": {
+    "message": "Saved. New lengths apply from the next phase.",
+    "description": "Shown after saving the four numbers."
+  },
+  "soundTitle": {
+    "message": "Sound",
+    "description": "Settings section."
+  },
+  "soundLabel": {
+    "message": "Play a sound when a session or break ends",
+    "description": "Checkbox."
+  },
+  "soundPlay": {
+    "message": "Play sound",
+    "description": "Button that plays the sound once."
+  },
+  "soundError": {
+    "message": "The sound could not play. Check your computer's sound output.",
+    "description": "Shown when the sound fails."
+  },
+  "notificationTitle": {
+    "message": "Notification",
+    "description": "Settings section."
+  },
+  "notificationLabel": {
+    "message": "Show a notification when a session or break ends",
+    "description": "Checkbox."
+  },
+  "notificationHelp": {
+    "message": "Chrome will ask for permission. The notification only says what ended and what comes next. Your system may keep it in its notification history.",
+    "description": "Help below the checkbox."
+  },
+  "notificationDenied": {
+    "message": "Notifications are still off because Chrome did not get permission. The timer, badge, and sound still work. To try again, select the box.",
+    "description": "Shown when the user does not allow notifications."
+  },
+  "notificationRequestFailed": {
+    "message": "Chrome could not ask for permission. Try again.",
+    "description": "Shown when the request fails."
+  },
+  "notificationRemoveFailed": {
+    "message": "Chrome could not turn off notifications. Try again.",
+    "description": "Shown when the permission cannot be removed."
+  },
+  "notificationRemoved": {
+    "message": "Chrome removed the permission, so notifications are off. Select the box to turn them on again.",
+    "description": "Shown when the permission is removed from outside the page."
+  },
+  "notificationTest": {
+    "message": "Send a test notification",
+    "description": "Button."
+  },
+  "notificationTestSent": {
+    "message": "Test sent. If you don't see it, your system may be blocking it.",
+    "description": "Shown after the test."
+  },
+  "notificationTestFailed": {
+    "message": "Chrome could not show the notification. Try again.",
+    "description": "Shown when the test fails."
+  },
+  "notificationMacHelp": {
+    "message": "On a Mac, open System Settings > Notifications > Google Chrome and allow notifications. A Focus can also hide them.",
+    "description": "Shown while notifications are on."
+  },
+  "notificationFocusEnded": {
+    "message": "Focus session complete",
+    "description": "Notification title."
+  },
+  "notificationBreakEnded": {
+    "message": "Break over",
+    "description": "Notification title."
+  },
+  "notificationNextShortBreak": {
+    "message": "Time for a short break.",
+    "description": "Notification text after a focus session."
+  },
+  "notificationNextLongBreak": {
+    "message": "Time for a long break.",
+    "description": "Notification text after a focus session."
+  },
+  "notificationNextFocus": {
+    "message": "Start your next focus session when you're ready.",
+    "description": "Notification text after a break."
+  },
+  "notificationTestTitle": {
+    "message": "Test notification",
+    "description": "Notification title."
+  },
+  "notificationTestMessage": {
+    "message": "This is how you will know that a session or break ended.",
+    "description": "Notification text of the test."
   }
 }

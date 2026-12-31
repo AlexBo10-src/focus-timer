@@ -9,6 +9,12 @@ const NOON = new Date(2026, 0, 10, 12).getTime();
 const FOCUS_END = NOON + 25 * MINUTE_MS;
 const ACCEPT = { type: "acceptDisclosure", version: DISCLOSURE_VERSION } as const;
 const START = { type: "start", phase: "focus" } as const;
+const LENGTHS = {
+  focusMinutes: 50,
+  shortBreakMinutes: 10,
+  longBreakMinutes: 30,
+  sessionsBeforeLongBreak: 2,
+};
 const REJECTED = { ok: false, reason: "rejected" };
 
 let fake: ReturnType<typeof installFakeChrome>;
@@ -162,9 +168,265 @@ describe("commands", () => {
   });
 });
 
+describe("settings", () => {
+  it("saves the numbers, and uses them from the next phase", async () => {
+    await startFocus();
+    const running = fake.stored()?.timer;
+    const reply = await controller.handleMessage({ type: "saveLengths", lengths: LENGTHS }, NOON + 1);
+    expect(reply).toEqual({ ok: true });
+    expect(fake.stored()?.settings).toEqual({ ...LENGTHS, sound: true });
+    expect(fake.stored()?.timer).toEqual(running);
+
+    await controller.reconcileNow(FOCUS_END);
+    await controller.handleMessage({ type: "start", phase: "shortBreak" }, FOCUS_END);
+    expect(fake.stored()?.timer).toMatchObject({ plannedMinutes: 10 });
+  });
+
+  it("rejects numbers that are not valid and changes nothing", async () => {
+    const lengths = { ...LENGTHS, focusMinutes: 91 };
+    expect(await controller.handleMessage({ type: "saveLengths", lengths }, NOON)).toEqual(REJECTED);
+    expect(fake.set).not.toHaveBeenCalled();
+  });
+});
+
+describe("data saved by 0.4.0", () => {
+  // Exactly what 0.4.0 stores: no sound setting.
+  const settings = {
+    focusMinutes: 25,
+    shortBreakMinutes: 5,
+    longBreakMinutes: 15,
+    sessionsBeforeLongBreak: 4,
+  } as StoredData["settings"];
+  const session = {
+    id: "old",
+    startedAt: NOON - 60 * MINUTE_MS,
+    endedAt: NOON - 35 * MINUTE_MS,
+    plannedMinutes: 25,
+    outcome: "completed" as const,
+    interruptions: [{ at: NOON - 50 * MINUTE_MS, kind: "self" as const }],
+  };
+  const active = {
+    sessionId: "s1",
+    startedAt: NOON,
+    endsAt: FOCUS_END,
+    plannedMinutes: 25,
+    interruptions: [{ at: NOON + 1, kind: "external" as const }],
+  };
+  const TIMERS: StoredData["timer"][] = [
+    { status: "idle", next: "shortBreak", since: NOON - 35 * MINUTE_MS },
+    { status: "running", phase: "focus", ...active },
+    { status: "needsReview", phase: "focus", ...active },
+  ];
+  const saved = (timer: StoredData["timer"], version = DISCLOSURE_VERSION): StoredData => ({
+    schemaVersion: 1,
+    consent: { version, acceptedAt: 1 },
+    settings,
+    timer,
+    cycle: { completed: 1, localDate: "2026-01-10" },
+    sessions: [session],
+  });
+
+  it.each(TIMERS)("changes nothing when it is read while $status", async (timer) => {
+    fake.reset(saved(timer));
+    await controller.reconcileNow(NOON + 2);
+    expect(fake.set).not.toHaveBeenCalled();
+    expect(fake.stored()).toEqual(saved(timer));
+  });
+
+  it.each(TIMERS)("only adds the sound setting with the next change while $status", async (timer) => {
+    fake.reset(saved(timer));
+    await controller.handleMessage({ type: "setSound", on: true }, NOON + 2);
+    expect(fake.stored()).toEqual({ ...saved(timer), settings: { ...settings, sound: true } });
+  });
+
+  it("plays the sound for a session that 0.4.0 started", async () => {
+    fake.reset(saved({ status: "running", phase: "focus", ...active }));
+    await controller.reconcileNow(FOCUS_END);
+    expect(fake.playSound).toHaveBeenCalledOnce();
+    expect(fake.stored()?.sessions).toHaveLength(2);
+  });
+
+  it("keeps it unchanged when it has an older consent", async () => {
+    const data = saved({ status: "running", phase: "focus", ...active }, DISCLOSURE_VERSION - 1);
+    fake.reset(data);
+    await controller.reconcileNow(FOCUS_END);
+    expect(fake.stored()).toEqual(data);
+    expect(fake.playSound).not.toHaveBeenCalled();
+  });
+});
+
+describe("sound and notification", () => {
+  const PHASE_END = "phase-end";
+  const BREAK_END = FOCUS_END + 5 * MINUTE_MS;
+
+  beforeEach(() => {
+    fake.permission.granted = true;
+  });
+
+  async function startBreak() {
+    await startFocus();
+    await controller.reconcileNow(FOCUS_END);
+    await controller.handleMessage({ type: "start", phase: "shortBreak" }, FOCUS_END);
+    fake.playSound.mockClear();
+    fake.notify.mockClear();
+    fake.offscreen.open = false;
+  }
+
+  it.each([0, 2 * MINUTE_MS])("announces focus once when it ends %i ms late", async (delay) => {
+    await startFocus();
+    await Promise.all([1, 2, 3].map(() => controller.reconcileNow(FOCUS_END + delay)));
+    expect(fake.playSound).toHaveBeenCalledOnce();
+    expect(fake.notify).toHaveBeenCalledOnce();
+    expect(fake.notifications.get(PHASE_END)).toEqual({
+      title: "Focus session complete",
+      message: "Time for a short break.",
+    });
+  });
+
+  it("announces the end of a break, and replaces the notification before it", async () => {
+    await startBreak();
+    fake.notifications.set(PHASE_END, { title: "Test notification", message: "" });
+    await controller.reconcileNow(BREAK_END);
+    expect(fake.playSound).toHaveBeenCalledOnce();
+    expect([...fake.notifications]).toEqual([
+      [PHASE_END, { title: "Break over", message: expect.stringContaining("focus session") }],
+    ]);
+  });
+
+  it("announces a long break when it is next", async () => {
+    await controller.handleMessage(
+      { type: "saveLengths", lengths: { ...LENGTHS, focusMinutes: 25 } },
+      NOON,
+    );
+    const { timer, ...rest } = fake.stored() as StoredData;
+    fake.reset({ ...rest, timer, cycle: { ...rest.cycle, completed: 1 } });
+    await startFocus();
+    await controller.reconcileNow(FOCUS_END);
+    expect(fake.notifications.get(PHASE_END)?.message).toBe("Time for a long break.");
+  });
+
+  it("is silent when a focus session or a break ends late", async () => {
+    await startFocus();
+    await controller.reconcileNow(FOCUS_END + 2 * MINUTE_MS + 1);
+    expect(fake.playSound).not.toHaveBeenCalled();
+    expect(fake.notify).not.toHaveBeenCalled();
+
+    fake.reset();
+    await controller.handleMessage(ACCEPT, NOON);
+    await startBreak();
+    await controller.reconcileNow(BREAK_END + 2 * MINUTE_MS + 1);
+    expect(fake.playSound).not.toHaveBeenCalled();
+    expect(fake.notify).not.toHaveBeenCalled();
+  });
+
+  it("is silent when a session is abandoned or a break is skipped", async () => {
+    const sessionId = await startFocus();
+    await controller.handleMessage({ type: "abandon", sessionId }, NOON + 1);
+    expect(fake.playSound).not.toHaveBeenCalled();
+
+    await startBreak();
+    const timer = fake.stored()?.timer;
+    if (timer?.status !== "running") throw new Error("not running");
+    await controller.handleMessage(
+      { type: "skipRunningBreak", sessionId: timer.sessionId },
+      FOCUS_END + 1,
+    );
+    expect(fake.playSound).not.toHaveBeenCalled();
+    expect(fake.notify).not.toHaveBeenCalled();
+  });
+
+  it("is silent when the end could not be saved, and announces it later", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await startFocus();
+    fake.set.mockRejectedValueOnce(new Error("no space"));
+    await controller.reconcileNow(FOCUS_END);
+    expect(fake.playSound).not.toHaveBeenCalled();
+    expect(fake.notify).not.toHaveBeenCalled();
+    await controller.reconcileNow(FOCUS_END + MINUTE_MS);
+    expect(fake.playSound).toHaveBeenCalledOnce();
+    expect(fake.notify).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
+  it("follows each setting", async () => {
+    fake.permission.granted = false;
+    await controller.handleMessage({ type: "setSound", on: false }, NOON);
+    await startFocus();
+    await controller.reconcileNow(FOCUS_END);
+    expect(fake.playSound).not.toHaveBeenCalled();
+    expect(fake.notify).not.toHaveBeenCalled();
+    expect(fake.stored()?.sessions).toHaveLength(1);
+  });
+
+  it("does not open a second sound page", async () => {
+    await startFocus();
+    fake.offscreen.open = true;
+    await controller.reconcileNow(FOCUS_END);
+    expect(fake.playSound).not.toHaveBeenCalled();
+  });
+
+  it("keeps the session if the sound and the notification fail", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await startFocus();
+    fake.playSound.mockRejectedValueOnce(new Error("audio"));
+    fake.notify.mockRejectedValueOnce(new Error("system"));
+    expect(await controller.handleMessage({ type: "sync" }, FOCUS_END)).toEqual({ ok: true });
+    expect(fake.stored()?.sessions).toHaveLength(1);
+    expect(fake.alarms.size).toBe(0);
+    log.mockRestore();
+  });
+
+  it("clears the notification when the next phase starts, and not before", async () => {
+    await startFocus();
+    await controller.reconcileNow(FOCUS_END);
+    await controller.reconcileNow(FOCUS_END + MINUTE_MS);
+    expect(fake.notifications.size).toBe(1);
+    await controller.handleMessage({ type: "start", phase: "shortBreak" }, FOCUS_END + MINUTE_MS);
+    expect(fake.notifications.size).toBe(0);
+  });
+
+  it("only closes the notification when it is clicked", async () => {
+    await startFocus();
+    await controller.reconcileNow(FOCUS_END);
+    await import("./index.ts");
+    const before = fake.stored();
+    fake.listeners.notificationClicked?.(PHASE_END as never);
+    await vi.waitFor(() => expect(fake.notifications.size).toBe(0));
+    expect(fake.stored()?.timer).toEqual(before?.timer);
+  });
+
+  it("deletes the data before the notification and the permission", async () => {
+    await startFocus();
+    await controller.reconcileNow(FOCUS_END);
+    fake.removePermission.mockImplementationOnce(async () => {
+      // The settings page relies on this order to know why the permission was removed.
+      expect(fake.stored()).toBeUndefined();
+      expect(fake.notifications.size).toBe(0);
+      fake.permission.granted = false;
+      return true;
+    });
+    await controller.handleMessage({ type: "deleteAll" }, FOCUS_END + 1);
+    expect(fake.removePermission).toHaveBeenCalledOnce();
+    expect(fake.permission.granted).toBe(false);
+  });
+
+  it("removes the permission later if that fails during the deletion", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    fake.removePermission.mockRejectedValueOnce(new Error("permission"));
+    expect(await controller.handleMessage({ type: "deleteAll" }, NOON)).toEqual({ ok: true });
+    expect(fake.stored()).toBeUndefined();
+    expect(fake.permission.granted).toBe(true);
+    await controller.reconcileNow(NOON + 1);
+    expect(fake.permission.granted).toBe(false);
+    log.mockRestore();
+  });
+});
+
 describe("consent", () => {
   const COMMANDS: Message[] = [
     START,
+    { type: "setSound", on: false },
+    { type: "saveLengths", lengths: LENGTHS },
     { type: "skipSuggestedBreak", phase: "shortBreak" },
     { type: "skipRunningBreak", sessionId: "s1" },
     { type: "logInterruption", sessionId: "s1", kind: "self" },
@@ -297,7 +559,13 @@ it("registers every listener and reconciles when the service worker starts", asy
   await startFocus();
   vi.useFakeTimers({ now: FOCUS_END + 3 * MINUTE_MS, toFake: ["Date"] });
   await import("./index.ts");
-  expect(Object.keys(fake.listeners).sort()).toEqual(["alarm", "installed", "message", "startup"]);
+  expect(Object.keys(fake.listeners).sort()).toEqual(["alarm",
+    "installed",
+    "message",
+    "notificationClicked",
+    "permissionAdded",
+    "startup",
+  ]);
   await vi.waitFor(() => expect(fake.badge.text).toBe("?"));
   vi.useRealTimers();
 });

@@ -1,6 +1,6 @@
 # Chrome Web Store dashboard answers
 
-For version 0.4.0. The sections follow the order of the dashboard. Copy only the text inside the blocks.
+For version 0.5.0. The sections follow the order of the dashboard. Copy only the text inside the blocks.
 
 **⚠️ CONFIRM** marks an answer to check on the screen, because Google's public pages do not show the exact field or label. If the screen does not match, stop and ask before you choose.
 
@@ -31,24 +31,26 @@ A focus timer that shows what interrupts you. Log each interruption as "Me" or "
 ```text
 Focus Culprit is a focus timer that helps you see what interrupts you.
 
-Start a 25-minute session. When something distracts you, click "Me" or "Someone else". The countdown keeps going, and the interruption is saved with its time.
+Start a session. When something distracts you, click "Me" or "Someone else". The countdown keeps going, and the interruption is saved with its time.
 
 WHAT YOU CAN DO
-• Rest between sessions: a 5-minute short break, or a 15-minute long break after completing 4
+• Rest between sessions: a short break, or a long one after completing 4
+• Choose your own lengths for focus and breaks
+• Hear a short sound when time is up, or turn on a notification
 • See the minutes left on the toolbar icon
 • Follow your progress toward the long break, such as "Session 3 of 4"
 • Compare today with the last 7 days: what you completed, what you abandoned, and who interrupted you
 • Decide whether your work counts if Chrome was closed or your computer was asleep at the end
 
 GOOD TO KNOW
-• Durations are fixed in this version
-• There is no sound or notification. When the countdown ends, the number disappears from the toolbar icon
+• It starts with 25 minutes of focus, 5 for a short break, and 15 for a long one. Change them in Settings
+• Notifications are off until you turn them on and Chrome asks for your permission
 • Nothing starts on its own. You choose when to work and when to rest
 
 YOUR DATA
 The extension saves your settings, the current timer and your progress, when each session started and ended and its result, your interruptions, and your agreement to the privacy notice. It asks for your agreement before saving anything.
 
-Everything stays in Chrome on your computer. Nothing is sent to the developer or anyone else. There are no accounts, ads, or analytics. Records more than 90 days old are deleted the next time the extension runs, and you can delete everything whenever you want.
+Everything stays in Chrome on your computer. Nothing is sent to the developer or anyone else. There are no accounts, ads, or analytics. Records more than 90 days old are deleted the next time the extension runs, and you can delete everything in Settings whenever you want.
 ```
 
 ### Category
@@ -73,7 +75,7 @@ English
 |---|---|
 | Store icon | `public/icons/icon-128.png` |
 | Global promo video | Leave empty |
-| Screenshots, in this order | `store/images/1-focus.png`, `2-summary.png`, `3-long-break.png`, `4-review.png`, `5-privacy.png` |
+| Screenshots, in this order | `store/images/1-focus.png`, `2-summary.png`, `3-settings.png`, `4-review.png`, `5-privacy.png` |
 | Small promo tile | `store/images/promo-440x280.png` |
 | Marquee promo tile | Leave empty |
 
@@ -117,6 +119,20 @@ Saves the user's timer settings, current timer, progress, focus sessions, interr
 Ends focus sessions and breaks on time and updates the minutes on the toolbar badge while the popup is closed and the service worker is stopped.
 ```
 
+### offscreen justification
+
+```text
+Plays a short bundled sound when a focus session or break ends. The service worker cannot play audio.
+```
+
+### notifications justification
+
+⚠️ CONFIRM: it is an optional permission, so the dashboard may not ask for it. If it does not, skip it.
+
+```text
+Optional. Shows a system notification when a focus session or break ends, only if the user turns it on in Settings.
+```
+
 ### Are you using remote code?
 
 ⚠️ CONFIRM the wording. The answer is **No**: all code is inside the package. If it asks for a justification anyway, leave it empty.
@@ -138,7 +154,7 @@ Leave these empty:
 - [ ] Web history
 - [ ] Website content
 
-Google plans to add two options in January 2027. Leave both empty:
+Google plans to add two options in January 2027. Check whether they are there and whether the text changed. Leave both empty:
 
 - [ ] I do not collect any user data: not true, because data saved only on the device also counts
 - [ ] Other user data: it is for data that leaves the device, and none does
@@ -177,15 +193,17 @@ No account or payment is needed.
 1. Click the toolbar icon, read the notice, and click "Agree and continue". Nothing is saved before this.
 2. Click "Start focus". The icon shows the minutes left.
 3. Click "Me" and "Someone else". The count changes.
-4. Click "Abandon session" to end early. The summary shows it. A full session takes 25 minutes, and then a break is suggested.
-5. Click "Delete all data", then "Delete everything". All data is removed and the notice returns.
+4. Click "Abandon session" to end early. The summary shows it.
+5. Click "Settings" at the bottom of the popup. It opens in a new tab. Set Focus to 1 and click "Save". Start focus again: after 1 minute a sound plays and a break is suggested.
+6. Optional: in Settings, select "Show a notification when a session or break ends", allow it, and click "Send a test notification".
+7. At the bottom of Settings, click "Delete all data", then "Delete everything". All data and the optional permission are removed and the notice returns.
 The extension makes no network requests. The privacy policy link opens a web page.
 ```
 
 If there is a shorter limit, use this:
 
 ```text
-No account needed. Click the icon, then "Agree and continue" and "Start focus". Click "Me" or "Someone else" to log an interruption. "Abandon session" ends early and updates the summary. "Delete all data" removes everything.
+No account needed. Click the icon, then "Agree and continue" and "Start focus". Click "Me" or "Someone else" to log an interruption. "Abandon session" ends early. "Settings" opens a tab with the lengths (set Focus to 1 to hear the sound in 1 minute), the optional notification, and "Delete all data".
 ```
 
 ## 6. Submit

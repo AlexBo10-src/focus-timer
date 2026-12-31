@@ -1,5 +1,5 @@
 import type { CycleProgress } from "../core/cycleProgress.ts";
-import { t } from "./i18n.ts";
+import { t } from "../i18n.ts";
 
 export function Progress({ progress }: { progress: CycleProgress }) {
   const { done, total } = progress;

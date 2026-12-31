@@ -16,6 +16,9 @@ interface Size {
 
 interface Reply {
   id?: number;
+  method?: string;
+  params?: unknown;
+  sessionId?: string;
   result?: unknown;
   error?: { message: string };
 }
@@ -30,6 +33,8 @@ export interface Page {
 export interface Browser {
   loadExtension: (folder: string) => Promise<string>;
   open: (url: string, width?: number) => Promise<Page>;
+  // The code that the service worker is really running, by file name.
+  readWorkerCode: (extensionId: string) => Promise<Map<string, string>>;
 }
 
 // Uses an empty profile, so nothing personal can appear in an image, and deletes it after.
@@ -42,6 +47,7 @@ export async function withChrome(task: (browser: Browser) => Promise<void>): Pro
       "--remote-debugging-pipe",
       "--enable-unsafe-extension-debugging",
       "--no-first-run",
+      "--mute-audio",
       "--use-mock-keychain",
       "--force-color-profile=srgb",
       "--lang=en-US",
@@ -54,10 +60,10 @@ export async function withChrome(task: (browser: Browser) => Promise<void>): Pro
     chrome.once("exit", () => resolve());
     chrome.once("error", reject);
   });
-  const send = connect(chrome.stdio[3] as Writable, chrome.stdio[4] as Readable);
+  const connection = connect(chrome.stdio[3] as Writable, chrome.stdio[4] as Readable);
   try {
     await Promise.race([
-      task(createBrowser(send)),
+      task(createBrowser(connection)),
       exited.then(() => Promise.reject(new Error("Chrome closed too early"))),
     ]);
   } finally {
@@ -68,10 +74,17 @@ export async function withChrome(task: (browser: Browser) => Promise<void>): Pro
 }
 
 type Send = <T>(method: string, params?: object, sessionId?: string) => Promise<T>;
+type OnEvent = (listener: (event: Reply) => void) => () => void;
+
+interface Connection {
+  send: Send;
+  onEvent: OnEvent; // Returns a function that stops listening.
+}
 
 // Messages are JSON texts that end with a null character.
-function connect(input: Writable, output: Readable): Send {
+function connect(input: Writable, output: Readable): Connection {
   const waiting = new Map<number, (reply: Reply) => void>();
+  const listeners = new Set<(event: Reply) => void>();
   let lastId = 0;
   let received = "";
   output.setEncoding("utf8");
@@ -81,9 +94,10 @@ function connect(input: Writable, output: Readable): Send {
     for (const part of parts) {
       const reply = JSON.parse(part) as Reply;
       if (reply.id !== undefined) waiting.get(reply.id)?.(reply);
+      else for (const listener of listeners) listener(reply);
     }
   });
-  return <T>(method: string, params: object = {}, sessionId?: string) =>
+  const send = <T>(method: string, params: object = {}, sessionId?: string) =>
     new Promise<T>((resolve, reject) => {
       const id = ++lastId;
       waiting.set(id, ({ result, error }) => {
@@ -93,9 +107,14 @@ function connect(input: Writable, output: Readable): Send {
       });
       input.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
     });
+  const onEvent: OnEvent = (listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  return { send, onEvent };
 }
 
-function createBrowser(send: Send): Browser {
+function createBrowser({ send, onEvent }: Connection): Browser {
   return {
     async loadExtension(path) {
       return (await send<{ id: string }>("Extensions.loadUnpacked", { path })).id;
@@ -107,10 +126,48 @@ function createBrowser(send: Send): Browser {
         flatten: true,
       });
       const call: Send = (method, params) => send(method, params, sessionId);
-      await call("Emulation.setLocaleOverride", { locale: "en-US" });
+      // Pages of the same extension share it, so the second one finds it already set.
+      await call("Emulation.setLocaleOverride", { locale: "en-US" }).catch((error: Error) => {
+        if (!error.message.includes("already in effect")) throw error;
+      });
       await setSize(call, { width, height: 600 });
       await settle();
       return createPage(call);
+    },
+    async readWorkerCode(extensionId) {
+      const origin = `chrome-extension://${extensionId}/`;
+      const { targetInfos } = await send<{
+        targetInfos: { targetId: string; type: string; url: string }[];
+      }>("Target.getTargets");
+      const workers = targetInfos.filter(
+        ({ type, url }) => type === "service_worker" && url.startsWith(origin),
+      );
+      const [worker] = workers;
+      if (!worker || workers.length > 1) throw new Error(`${workers.length} workers are running`);
+      const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", {
+        targetId: worker.targetId,
+        flatten: true,
+      });
+      const scripts: { scriptId: string; url: string }[] = [];
+      const stop = onEvent((event) => {
+        if (event.sessionId === sessionId && event.method === "Debugger.scriptParsed") {
+          scripts.push(event.params as { scriptId: string; url: string });
+        }
+      });
+      // Reports every script that is already loaded before it answers.
+      await send("Debugger.enable", {}, sessionId);
+      stop();
+      const code = new Map<string, string>();
+      for (const { scriptId, url } of scripts.filter(({ url }) => url.startsWith(origin))) {
+        const { scriptSource } = await send<{ scriptSource: string }>(
+          "Debugger.getScriptSource",
+          { scriptId },
+          sessionId,
+        );
+        code.set(url.slice(origin.length), scriptSource);
+      }
+      await send("Target.detachFromTarget", { sessionId });
+      return code;
     },
   };
 }
