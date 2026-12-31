@@ -1,4 +1,4 @@
-// Creates the Chrome Web Store images from the real popup of the production build.
+// Creates the Chrome Web Store images from the real pages of the production build.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SessionRecord, StoredData, TimerState } from "../../src/core/types.ts";
@@ -7,8 +7,8 @@ import { type Page, withChrome } from "./chrome.ts";
 
 const BUILD = "dist";
 const OUTPUT = "store/images";
-const POPUP_WIDTH = 400;
-const MAX_POPUP_HEIGHT = 704;
+const WIDTHS = { popup: 380, options: 460 };
+const MAX_HEIGHT = 704;
 const MAX_SCALE = 1.7;
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -17,6 +17,7 @@ interface Screenshot {
   file: string;
   title: string;
   text: string;
+  page?: keyof typeof WIDTHS; // popup if missing
   // Without data, the popup shows the first-run screen.
   data?: (now: number) => Pick<StoredData, "timer" | "cycle" | "sessions">;
 }
@@ -44,11 +45,11 @@ const SCREENSHOTS: Screenshot[] = [
     data: (now) => sample(now, 2, { status: "idle", next: "focus", since: now }, history(now, 2)),
   },
   {
-    file: "3-long-break.png",
-    title: "Earn a long break",
-    text: "After every 4 completed sessions.",
-    data: (now) =>
-      sample(now, 4, { status: "idle", next: "longBreak", since: now }, history(now, 4)),
+    file: "3-settings.png",
+    title: "Set your own rhythm",
+    text: "Your lengths, a sound, and an optional notification.",
+    page: "options",
+    data: (now) => sample(now, 0, { status: "idle", next: "focus", since: now }),
   },
   {
     file: "4-review.png",
@@ -84,11 +85,14 @@ mkdirSync(OUTPUT, { recursive: true });
 
 await withChrome(async (browser) => {
   const extension = await browser.loadExtension(resolve(BUILD));
-  const popup = await browser.open(`chrome-extension://${extension}/popup.html`, POPUP_WIDTH);
+  const open = (page: keyof typeof WIDTHS) =>
+    browser.open(`chrome-extension://${extension}/${page}.html`, WIDTHS[page]);
+  const pages = { popup: await open("popup"), options: await open("options") };
   const canvas = await browser.open("about:blank");
   for (const screenshot of SCREENSHOTS) {
-    await showSample(popup, screenshot);
-    const html = screenshotHtml(screenshot, await capturePopup(popup));
+    const name = screenshot.page ?? "popup";
+    await showSample(pages[name], screenshot);
+    const html = screenshotHtml(screenshot, await capturePage(pages[name], WIDTHS[name]));
     await canvas.setHtml(html);
     const image = await canvas.capture({ width: 1280, height: 800 });
     writeFileSync(`${OUTPUT}/${screenshot.file}`, image);
@@ -99,28 +103,33 @@ await withChrome(async (browser) => {
 });
 
 // Accepts the notice as a user would, then replaces the data of this temporary profile.
-async function showSample(popup: Page, { data }: Screenshot): Promise<void> {
-  await popup.evaluate(`chrome.runtime.sendMessage({ type: "deleteAll" })`);
+async function showSample(page: Page, { data }: Screenshot): Promise<void> {
+  await page.evaluate(`chrome.runtime.sendMessage({ type: "deleteAll" })`);
   if (data) {
-    await popup.evaluate(`(async () => {
+    await page.evaluate(`(async () => {
       await chrome.runtime.sendMessage({ type: "acceptDisclosure", version: 1 });
       const { data } = await chrome.storage.local.get("data");
       await chrome.storage.local.set({ data: { ...data, ...${JSON.stringify(data(Date.now()))} } });
     })()`);
   }
-  await popup.reload();
+  await page.reload();
+}
+
+interface Capture {
+  source: string;
+  width: number;
 }
 
 // Captures at the final size, so the image is never enlarged.
-async function capturePopup(popup: Page): Promise<{ source: string; scale: number }> {
-  const height = await popup.evaluate<number>(
+async function capturePage(page: Page, width: number): Promise<Capture> {
+  const height = await page.evaluate<number>(
     "Math.ceil(document.documentElement.getBoundingClientRect().height)",
   );
-  const text = await popup.evaluate<string>("document.body.innerText");
-  if (text.includes("FAST TEST")) throw new Error("The popup shows the fast test label");
-  const scale = Math.min(MAX_SCALE, MAX_POPUP_HEIGHT / height);
-  const png = await popup.capture({ width: POPUP_WIDTH, height, scale });
-  return { source: `data:image/png;base64,${png.toString("base64")}`, scale };
+  const text = await page.evaluate<string>("document.body.innerText");
+  if (text.includes("FAST TEST")) throw new Error("The page shows the fast test label");
+  const scale = Math.min(MAX_SCALE, MAX_HEIGHT / height);
+  const png = await page.capture({ width, height, scale });
+  return { source: `data:image/png;base64,${png.toString("base64")}`, width: width * scale };
 }
 
 function sample(
@@ -174,7 +183,7 @@ function svgUrl(path: string): string {
 
 function screenshotHtml(
   { title, text }: Screenshot,
-  popup: { source: string; scale: number },
+  page: Capture,
 ): string {
   return `<style>
     body { display: flex; align-items: center; width: 1280px; height: 800px; margin: 0;
@@ -184,11 +193,11 @@ function screenshotHtml(
     .caption img { width: 112px; margin-left: -14px }
     h1 { margin: 16px 0; font-size: 56px; line-height: 1.1; text-wrap: balance }
     p { margin: 0; font-size: 28px; line-height: 1.35; text-wrap: balance }
-    .popup { width: ${POPUP_WIDTH * popup.scale}px; margin-right: 48px; border-radius: 14px;
+    .page { width: ${page.width}px; margin-right: 48px; border-radius: 14px;
       box-shadow: 0 16px 48px rgb(0 0 0 / 40%) }
   </style>
   <div class="caption"><img src="${svgUrl("icons/icon.svg")}"><h1>${title}</h1><p>${text}</p></div>
-  <img class="popup" src="${popup.source}">`;
+  <img class="page" src="${page.source}">`;
 }
 
 // No text, as Google recommends: only the mask, enlarged from the icon.

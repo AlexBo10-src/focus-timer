@@ -54,7 +54,7 @@ describe("listing", () => {
 
   it("justifies every permission, and no other", () => {
     const justified = [...listing.matchAll(/^### (\w+) justification$/gm)].map(([, name]) => name);
-    expect(justified).toEqual(manifest.permissions);
+    expect(justified).toEqual([...manifest.permissions, ...manifest.optional_permissions]);
   });
 
   it("uses no keyword more than 5 times in the description", () => {
